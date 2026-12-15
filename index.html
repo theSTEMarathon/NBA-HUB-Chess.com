@@ -1,0 +1,174 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NBA HUB Chess Academy</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="chess.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">NBA <span>HUB</span> <b>CHESS</b></div>
+  <nav>
+    <a href="#play">Play</a>
+    <a href="#coaches">Coaches</a>
+    <a href="#learn">Lessons</a>
+    <a class="pill" href="https://nba-hub.xyz.lk/" target="_blank">NBA HUB ↗</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">THE BEGINNER TRAINING ARENA</div>
+      <h1>From 0 to your first <span>200 Elo.</span></h1>
+      <p>Learn chess one move at a time.</p>
+    </div>
+    <div class="heroBadge"><strong>U-200</strong>BEGINNER ZONE</div>
+  </section>
+
+  <div class="layout" id="play">
+    <section class="panel">
+      <div class="boardHead">
+        <div>
+          <h2>Practice board</h2>
+          <div class="mini">You play White · Stockfish plays Black</div>
+        </div>
+        <div class="turn" id="turn">YOUR MOVE</div>
+      </div>
+
+      <div class="boardArea">
+        <div class="boardColumn">
+          <div class="boardFrame">
+            <div class="evaluationBar" aria-label="Position evaluation">
+              <span id="evalFill"></span>
+            </div>
+            <div class="board" id="board"></div>
+          </div>
+          <div class="movebox">
+            <strong id="status">Your move. Try controlling the centre!</strong>
+            <div class="moveList" id="moves">No moves yet</div>
+          </div>
+          <section class="enginePanel" aria-live="polite">
+            <div class="enginePanelHead">
+              <h3>Stockfish study</h3>
+              <span id="engineScore">Eval: --</span>
+            </div>
+            <p class="mini" id="engineStatus">Loading Stockfish…</p>
+            <p id="engineLine">Play a move, ask for a hint, or analyze this position.</p>
+            <div class="engineActions">
+              <button class="btn primary" id="startAnalysis" type="button">Analyze position</button>
+              <button class="btn" id="stopAnalysis" type="button" disabled>Stop analysis</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="boardTools">
+          <button class="btn primary" id="newGame">↻ New game</button>
+          <button class="btn" id="undo">↶ Undo</button>
+          <button class="btn" id="hint">💡 Hint</button>
+          <button class="btn" id="flip">⇅ Flip board</button>
+          <button class="btn" id="soundToggle" type="button" aria-pressed="true">🔊 Sound effects: on</button>
+          <label class="mini" for="engineSkill">Stockfish strength <span id="skillValue">Beginner</span></label>
+          <input id="engineSkill" type="range" min="0" max="5" value="0">
+          <div class="mini" id="coachTip">
+            Coach tip: Develop your knights and bishops!
+          </div>
+          <div class="mini">Local Stockfish 16 · no chatbot</div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidecol">
+      <section class="panel" id="coaches">
+        <h2>🎓 Choose your coach</h2>
+        <input class="search" id="coachSearch" placeholder="Search coaches...">
+
+        <div class="coachStage" id="coachStage">
+          <img class="coachPortrait levy" id="coachPortrait" src="assets/levy-rozman.jpg" alt="Photo of Levy Rozman">
+          <div class="coachSpeech">
+            <strong id="coachName">Levy-style</strong>
+            <p id="coachMessage">Welcome! I keep chess simple. Find my tip in the board panel.</p>
+            <button class="btn" id="speakCoach" type="button">🔊 Hear narrated tip</button>
+          </div>
+        </div>
+
+        <div id="coachList">
+          <div class="coach" data-search="magnus carlsen positional endgame">
+            <img class="avatar portraitTiny magnus" src="assets/magnus-carlsen.jpg" alt="Photo of Magnus Carlsen">
+            <div><b>Magnus-style</b><p>Positional play & endgames</p></div>
+            <button class="btn coachPick" data-coach="magnus">Select</button>
+          </div>
+
+          <div class="coach" data-search="hikaru nakamura tactics speed">
+            <img class="avatar portraitTiny hikaru" src="assets/hikaru-nakamura.jpg" alt="Photo of Hikaru Nakamura">
+            <div><b>Hikaru-style</b><p>Quick tactics & patterns</p></div>
+            <button class="btn coachPick" data-coach="hikaru">Select</button>
+          </div>
+
+          <div class="coach" data-search="levy rozman gotham chess beginner">
+            <img class="avatar portraitTiny levy" src="assets/levy-rozman.jpg" alt="Photo of Levy Rozman">
+            <div><b>Levy-style</b><p>Friendly beginner explanations</p></div>
+            <button class="btn coachPick" data-coach="levy">Select</button>
+          </div>
+        </div>
+        <p class="mini">Unofficial coach-inspired tips. Narration uses your device's standard synthetic voice, not the coaches' real voices. Photos are used under their listed licenses; no endorsement is implied.</p>
+        <details class="photoCredits">
+          <summary>Photo credits & licenses</summary>
+          <p><a href="https://commons.wikimedia.org/wiki/File:Magnus_Carlsen_in_2025.jpg" target="_blank" rel="noreferrer">Magnus Carlsen photo</a> by Miroslav.vajdic, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+          <p><a href="https://commons.wikimedia.org/wiki/File:Hikaru_Nakamura_(2016)_crop.jpg" target="_blank" rel="noreferrer">Hikaru Nakamura photo</a> by Andreas Kontokanis, cropped by DS28, <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noreferrer">CC BY-SA 2.0</a>.</p>
+          <p><a href="https://commons.wikimedia.org/wiki/File:Levy_Rozman_portrait_2023.jpg" target="_blank" rel="noreferrer">Levy Rozman photo</a> by Σ, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.</p>
+        </details>
+      </section>
+
+      <section class="panel" id="learn">
+        <h2>🔎 Find a lesson</h2>
+        <input class="search" id="lessonSearch" placeholder="Search lessons...">
+        <div id="lessonList"></div>
+      </section>
+
+      <section class="panel" id="puzzles">
+        <h2>♞ Daily puzzles</h2>
+        <div id="puzzleCard" class="puzzleCard">
+          <span class="puzzleTag">PUZZLE 1</span>
+          <strong id="puzzleTitle">Mate in 1</strong>
+          <p id="puzzleDescription" class="mini">Find the strongest checkmate move.</p>
+          <button class="btn primary" id="startPuzzle" type="button">Start puzzle</button>
+        </div>
+        <div class="puzzleDots" id="puzzleDots" aria-label="Puzzle progress">
+          <span class="active"></span>
+          <span></span>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="bottomGrid">
+    <section class="panel" id="dailyLesson">
+      <h3>📅 Today's lesson <span id="lessonCount">1/1</span></h3>
+      <div class="progress"><span></span></div>
+      <strong id="dailyTitle">Checkmate basics</strong>
+      <p id="dailyDescription">Learn to finish the game: checkmate means the king has no safe escape.</p>
+      <button class="btn primary" id="startDailyLesson" type="button">Start checkmate lesson</button>
+    </section>
+
+    <section class="panel">
+      <h3>🧠 The 3-second blunder check</h3>
+      <p>1. Is my king safe?</p>
+      <p>2. Can my opponent capture my piece?</p>
+      <p>3. Am I leaving something undefended?</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  NBA HUB Chess Academy · Powered by Stockfish 16 ·
+  <a href="https://nba-hub.xyz.lk/">Visit NBA HUB</a>
+  <span class="licenseLink">· <a href="engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="engine/Readme.md" target="_blank" rel="noreferrer">Stockfish.js source notice</a></span>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
