@@ -1,28 +1,7 @@
-```
-
-### 2. Paste into `script.js`
-```javascript
 const PIECES = {
-  w: { k: '♔\uFE0E', q: '♕\uFE0E', r: '♖\uFE0E', b: '♗\uFE0E', n: '♘\uFE0E', p: '♙\uFE0E' },
-  b: { k: '♚\uFE0E', q: '♛\uFE0E', r: '♜\uFE0E', b: '♝\uFE0E', n: '♞\uFE0E', p: '♟\uFE0E' }
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
 };
-
-function getStorage(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch (error) {
-    return null;
-  }
-}
-
-function setStorage(key, value) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch (error) {
-    return false;
-  }
-}
 
 const lessons = [
   {
@@ -87,9 +66,7 @@ const lessons = [
   }
 ];
 
-const $ = id => document.getElementById(id);
-
-let game = typeof Chess === 'function' ? new Chess() : null;
+let game = new Chess();
 let selected = null;
 let legalTargets = [];
 let flipped = false;
@@ -107,11 +84,10 @@ let currentGameRated = false;
 let currentGameRecorded = false;
 let currentGameId = '';
 let currentGameOpponentRating = 800;
-let soundEnabled = getStorage('nbaChessSound') !== 'off';
+let soundEnabled = localStorage.getItem('nbaChessSound') !== 'off';
 let audioContext = null;
 let stockfishWorker = null;
 let engineReady = false;
-let engineFailed = false;
 let engineTask = null;
 let queuedEngineTask = null;
 let reganReview = null;
@@ -122,18 +98,10 @@ const dailyLessonKey = 'nbaDailyLessonCompleted-' +
 const ratingStorageKey = 'nbaChessTrainingGames';
 const startingRating = 600;
 const botRatings = [800, 1050, 1300, 1600, 2000, 2400];
-const stockfishSkillLevels = [0, 4, 8, 12, 16, 20];
-const engineSkillLabels = ['Beginner', 'Easy', 'Casual', 'Club', 'Strong', 'Maximum'];
-
-function getStockfishSkill() {
-  const index = Math.max(0, Math.min(stockfishSkillLevels.length - 1, Number($('engineSkill').value) || 0));
-  return stockfishSkillLevels[index];
-}
 
 function isRatedGameActive() {
-  return currentGameTrackable && currentGameRated && !currentGameRecorded &&
-    Boolean(game) && !game.game_over() && !resignedBy &&
-    puzzleMode === null && studyMode === null;
+  return currentGameTrackable && currentGameRated && !currentGameRecorded && !game.game_over() &&
+    !resignedBy && puzzleMode === null && studyMode === null;
 }
 
 function newGameId() {
@@ -141,7 +109,7 @@ function newGameId() {
 }
 
 function readTrainingGames() {
-  const saved = getStorage(ratingStorageKey);
+  const saved = localStorage.getItem(ratingStorageKey);
   if (!saved) return [];
   try {
     const records = JSON.parse(saved);
@@ -211,7 +179,10 @@ function saveTrainingGame(result) {
     ratingDelta,
     completedAt: new Date().toISOString()
   });
-  if (!setStorage(ratingStorageKey, JSON.stringify(records))) {
+  try {
+    localStorage.setItem(ratingStorageKey, JSON.stringify(records));
+  } catch (error) {
+    console.error('Could not save chess stats:', error);
     $('lastRatingResult').textContent = 'Could not save stats in this browser.';
     return;
   }
@@ -231,7 +202,6 @@ function saveTrainingGame(result) {
 }
 
 function recordFinishedGame() {
-  if (!game) return;
   if (resignedBy === 'w') {
     saveTrainingGame('loss');
   } else if (game.in_checkmate()) {
@@ -245,7 +215,10 @@ function removeCurrentGameRecord() {
   if (!currentGameRecorded || !currentGameId) return;
   const records = readTrainingGames();
   const remaining = records.filter(record => record.id !== currentGameId);
-  if (!setStorage(ratingStorageKey, JSON.stringify(remaining))) {
+  try {
+    localStorage.setItem(ratingStorageKey, JSON.stringify(remaining));
+  } catch (error) {
+    console.error('Could not update chess stats after undo:', error);
     $('lastRatingResult').textContent = 'Could not update saved stats after undo.';
     return;
   }
@@ -304,7 +277,7 @@ const puzzles = [
     title: 'Knight fork',
     theme: 'Fork',
     description: 'Fork the rook and queen with one knight move.',
-    fen: 'k4r1q/pp4p1/8/4N3/8/8/8/K7 w - - 0 1',
+    fen: 'k4r1q/pp3ppp/8/4N3/8/8/8/K7 w - - 0 1',
     solution: { from: 'e5', to: 'g6' },
     success: 'Fork found! The knight attacks both the rook and queen.',
     hint: 'Ne5-g6 attacks the rook on f8 and the queen on h8.'
@@ -323,9 +296,9 @@ const puzzles = [
     theme: 'Skewer',
     description: 'Uncover a rook check against the king and queen.',
     fen: '4q3/4k3/8/8/4B3/8/8/K3R3 w - - 0 1',
-    checkMove: move => move.from === 'e4' && game.in_check(),
-    success: 'Discovered check! The king must move, leaving the queen on e8 exposed.',
-    hint: 'Move the bishop off the e-file (such as Bc6+ or Bd5+) to uncover your rook check.'
+    solution: { from: 'e4', to: 'd5' },
+    success: 'Bd5+ reveals the rook skewer. The king must move, leaving the queen exposed.',
+    hint: 'Move the bishop off the e-file with check to uncover your rook.'
   }
 ];
 
@@ -358,8 +331,8 @@ const studyPositions = {
     hint: 'The knight can capture the undefended rook on f7.'
   },
   'The knight fork': {
-    fen: puzzles[2].fen,
-    solution: puzzles[2].solution,
+    fen: 'k4r1q/pp3ppp/8/4N3/8/8/8/K7 w - - 0 1',
+    solution: { from: 'e5', to: 'g6' },
     hint: 'Move the knight to g6 to attack the rook on f8 and queen on h8.'
   },
   'Castle your king': {
@@ -374,10 +347,12 @@ const studyPositions = {
   },
   'The skewer': {
     fen: puzzles[4].fen,
-    checkMove: puzzles[4].checkMove,
+    solution: puzzles[4].solution,
     hint: puzzles[4].hint
   }
 };
+
+const $ = id => document.getElementById(id);
 
 function updateSoundButton() {
   $('soundToggle').textContent =
@@ -435,21 +410,20 @@ function playSound(kind) {
 
 function updateEngineControls() {
   const ratingLock = isRatedGameActive();
-  const hasGame = Boolean(game);
   $('startAnalysis').disabled =
-    !hasGame || !engineReady || Boolean(engineTask && engineTask.type === 'play') ||
+    !engineReady || Boolean(engineTask && engineTask.type === 'play') ||
     Boolean(queuedEngineTask) || Boolean(reganReview) || ratingLock;
   $('stopAnalysis').disabled =
     !engineTask || engineTask.type !== 'analysis';
   $('reviewGame').disabled =
-    !hasGame || !engineReady || Boolean(reganReview) ||
+    !engineReady || Boolean(reganReview) ||
     Boolean(engineTask && engineTask.type === 'play') ||
     Boolean(queuedEngineTask) || ratingLock;
   $('stopReview').disabled = !reganReview;
   $('hint').disabled =
-    !hasGame || game.game_over() || Boolean(resignedBy) || game.turn() !== 'w' ||
+    game.game_over() || Boolean(resignedBy) || game.turn() !== 'w' ||
     Boolean(reganReview) || ratingLock;
-  $('resign').disabled = !hasGame || Boolean(game.game_over() || resignedBy);
+  $('resign').disabled = Boolean(game.game_over() || resignedBy);
   $('engineSkill').disabled = ratingLock;
   document.querySelectorAll('.level-button').forEach(button => {
     button.disabled = ratingLock;
@@ -463,36 +437,25 @@ function updateRatingMode() {
   $('ratingModeStatus').textContent = currentGameRated
     ? active
       ? 'Rated game active: Stockfish hints, analysis, and review are off until the game ends.'
-      : 'This game is complete. The checkbox applies when you start a new game.'
-    : currentGameTrackable
-      ? 'Practice mode: Stockfish hints and analysis are available; this game will not change your rating.'
-      : 'Study/puzzle mode: this board will not change your rating.';
-
+      : 'This game is complete or unrated. The checkbox applies when you start a new game.'
+    : 'Practice mode: Stockfish hints and analysis are available; this game will not change your rating.';
   if (active) {
-    $('engineStatus').textContent = engineFailed
-      ? 'Fallback opponent active — analysis is hidden.'
-      : engineReady
-        ? 'Rated game — Stockfish analysis is hidden.'
-        : 'Loading Stockfish for the opponent…';
+    $('engineStatus').textContent = engineReady
+      ? 'Rated game — Stockfish analysis is hidden.'
+      : 'Loading Stockfish for the opponent…';
     $('engineLine').textContent = 'Rated games hide Stockfish evaluations and suggestions.';
     $('positionOutcome').textContent = 'Position estimate: hidden during rated practice.';
   } else if (currentGameRated && currentGameRecorded) {
-    $('engineStatus').textContent = engineFailed
-      ? 'Rated game complete (fallback mode).'
-      : engineReady
-        ? 'Rated game complete.'
-        : 'Loading Stockfish…';
+    $('engineStatus').textContent = engineReady
+      ? 'Rated game complete.'
+      : 'Loading Stockfish…';
     $('engineLine').textContent = 'Analysis of this finished game will not change its recorded rating.';
     $('positionOutcome').textContent = 'Position estimate: hidden during the rated game.';
-  } else {
-    $('engineStatus').textContent = engineFailed
-      ? 'Stockfish unavailable (using fallback bot)'
-      : engineReady
-        ? 'Stockfish 16 ready'
-        : 'Loading Stockfish…';
-    if (currentGameTrackable && !currentGameRated) {
-      $('engineLine').textContent = 'Play a move, ask for a hint, or analyze this position.';
-    }
+  } else if (currentGameTrackable && !currentGameRated) {
+    $('engineStatus').textContent = engineReady
+      ? 'Stockfish 16 ready'
+      : 'Loading Stockfish…';
+    $('engineLine').textContent = 'Play a move, ask for a hint, or analyze this position.';
   }
   updateEngineControls();
 }
@@ -547,7 +510,6 @@ function showEngineScore(task, type, value) {
 }
 
 function sanLineFromUci(fen, uciLine) {
-  if (!game || !uciLine) return '';
   const position = new Chess(fen);
   const sans = [];
 
@@ -570,19 +532,15 @@ function sanLineFromUci(fen, uciLine) {
 function scoreAsWhiteCentipawns(score, turn) {
   let value = Number(score.value);
   if (score.type === 'mate') {
-    if (value === 0) {
-      value = -10000;
-    } else {
-      value = Math.sign(value) * (10000 - Math.min(Math.abs(value), 100) * 100);
-    }
+    value = Math.sign(value || 1) * (10000 - Math.min(Math.abs(value), 100) * 100);
   }
   return turn === 'w' ? value : -value;
 }
 
 function resumeBotIfNeeded() {
-  if (!game || game.game_over() || resignedBy || game.turn() !== 'b' ||
+  if (game.game_over() || resignedBy || game.turn() !== 'b' ||
       puzzleMode !== null ||
-      (studyMode && (studyMode.solution || studyMode.checkMove) && !studyMode.complete) || botTimer) {
+      (studyMode && studyMode.solution && !studyMode.complete) || botTimer) {
     return;
   }
 
@@ -593,7 +551,6 @@ function resumeBotIfNeeded() {
 }
 
 function startReganReview() {
-  if (!game) return;
   const history = game.history({ verbose: true });
   const replay = new Chess();
   const positions = [];
@@ -641,54 +598,9 @@ function startReganReview() {
   startReganReviewSearch('best');
 }
 
-function recordReviewMoveLoss(playedScore) {
-  if (!reganReview) return;
-  const current = reganReview.positions[reganReview.index];
-  reganReview.losses.push({
-    san: current.san,
-    centipawns: Math.max(0, reganReview.bestScore - playedScore)
-  });
-  reganReview.index += 1;
-
-  if (reganReview.index < reganReview.positions.length) {
-    reganReview.bestScore = null;
-    startReganReviewSearch('best');
-    return;
-  }
-
-  const average = reganReview.losses.reduce(
-    (total, move) => total + move.centipawns,
-    0
-  ) / reganReview.losses.length;
-  const largeErrors = reganReview.losses.filter(
-    move => move.centipawns >= 100
-  ).length;
-  $('reganStatus').textContent = 'Review complete.';
-  $('engineStatus').textContent = engineReady ? 'Stockfish 16 ready' : 'Stockfish unavailable';
-  $('reganSummary').textContent =
-    reganReview.losses.length + ' White move(s) · average loss ' +
-    Math.round(average) + ' cp · large errors (100+ cp): ' + largeErrors;
-  reganReview = null;
-  updateEngineControls();
-  resumeBotIfNeeded();
-}
-
 function startReganReviewSearch(stage) {
   if (!reganReview) return;
   const current = reganReview.positions[reganReview.index];
-
-  if (stage === 'played') {
-    const afterPos = new Chess(current.after);
-    if (afterPos.in_checkmate()) {
-      recordReviewMoveLoss(10000);
-      return;
-    }
-    if (afterPos.in_draw()) {
-      recordReviewMoveLoss(0);
-      return;
-    }
-  }
-
   const task = {
     type: 'review',
     fen: stage === 'best' ? current.before : current.after,
@@ -728,12 +640,39 @@ function finishReganReviewSearch(task) {
     return;
   }
 
+  const current = reganReview.positions[reganReview.index];
   const playedScore = scoreAsWhiteCentipawns(task.latestScore, task.turn);
-  recordReviewMoveLoss(playedScore);
+  reganReview.losses.push({
+    san: current.san,
+    centipawns: Math.max(0, reganReview.bestScore - playedScore)
+  });
+  reganReview.index += 1;
+
+  if (reganReview.index < reganReview.positions.length) {
+    reganReview.bestScore = null;
+    startReganReviewSearch('best');
+    return;
+  }
+
+  const average = reganReview.losses.reduce(
+    (total, move) => total + move.centipawns,
+    0
+  ) / reganReview.losses.length;
+  const largeErrors = reganReview.losses.filter(
+    move => move.centipawns >= 100
+  ).length;
+  $('reganStatus').textContent = 'Review complete.';
+  $('engineStatus').textContent = 'Stockfish 16 ready';
+  $('reganSummary').textContent =
+    reganReview.losses.length + ' White move(s) · average loss ' +
+    Math.round(average) + ' cp · large errors (100+ cp): ' + largeErrors;
+  reganReview = null;
+  updateEngineControls();
+  resumeBotIfNeeded();
 }
 
 function startEngineTask(task) {
-  if (!game || !engineReady || !stockfishWorker) {
+  if (!engineReady || !stockfishWorker) {
     queuedEngineTask = task;
     return;
   }
@@ -748,7 +687,7 @@ function startEngineTask(task) {
 
   engineTask = { ...task, turn: task.fen.split(' ')[1], cancelled: false };
   updateEngineControls();
-  stockfishWorker.postMessage('setoption name Skill Level value ' + getStockfishSkill());
+  stockfishWorker.postMessage('setoption name Skill Level value ' + $('engineSkill').value);
   stockfishWorker.postMessage('position fen ' + task.fen);
   stockfishWorker.postMessage('go depth ' + task.depth);
 
@@ -761,58 +700,11 @@ function startEngineTask(task) {
   }
 }
 
-function fallbackBotMove() {
-  if (!game || game.game_over() || resignedBy || game.turn() !== 'b' ||
-      puzzleMode !== null ||
-      (studyMode && (studyMode.solution || studyMode.checkMove) && !studyMode.complete)) return;
-
-  const moves = game.moves({ verbose: true });
-  if (!moves.length) return;
-
-  const pieceValue = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-  const scored = moves.map(move => {
-    const test = new Chess(game.fen());
-    test.move({ from: move.from, to: move.to, promotion: move.promotion || 'q' });
-    let score = Math.random() * 0.4;
-    if (test.in_checkmate()) score += 1000;
-    else if (test.in_check()) score += 1.2;
-    if (move.captured) score += (pieceValue[move.captured] || 1) * 3;
-    if (['d4', 'd5', 'e4', 'e5'].includes(move.to)) score += 0.5;
-    return { move, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-
-  const chosen = scored[0].move;
-  const done = game.move({
-    from: chosen.from,
-    to: chosen.to,
-    promotion: chosen.promotion || 'q'
-  });
-  if (!done) return;
-
-  lastMove = [done.from, done.to];
-  selected = null;
-  legalTargets = [];
-  playSound(game.in_checkmate() ? 'mate' : game.in_check() ? 'check' : done.captured ? 'capture' : 'move');
-  animateMove(done.from, done.to);
-  render();
-  if (game.game_over() && puzzleMode === null && studyMode === null) {
-    recordFinishedGame();
-    updateRatingMode();
-  }
-}
-
 function requestEngine(type) {
-  if (!game) return;
   if (isRatedGameActive() && type !== 'play') {
     updateRatingMode();
     return;
   }
-  if (engineFailed) {
-    if (type === 'play') fallbackBotMove();
-    return;
-  }
-
   const depth = type === 'play'
     ? 7 + Number($('engineSkill').value)
     : type === 'hint' ? 12 : type === 'evaluation' ? 8 : 15;
@@ -826,7 +718,7 @@ function requestEngine(type) {
   if (!engineReady || engineTask) {
     queuedEngineTask = task;
     updateEngineControls();
-    if (engineTask && engineTask.type !== 'play' && !engineTask.cancelled) {
+    if (engineTask && engineTask.type !== 'play') {
       engineTask.cancelled = true;
       stockfishWorker.postMessage('stop');
     }
@@ -886,14 +778,13 @@ function handleEngineMessage(message) {
   if (line === 'uciok') {
     stockfishWorker.postMessage('setoption name Threads value 1');
     stockfishWorker.postMessage('setoption name Hash value 16');
-    stockfishWorker.postMessage('setoption name Skill Level value ' + getStockfishSkill());
+    stockfishWorker.postMessage('setoption name Skill Level value ' + $('engineSkill').value);
     stockfishWorker.postMessage('isready');
     return;
   }
 
   if (line === 'readyok') {
     engineReady = true;
-    engineFailed = false;
     $('engineStatus').textContent = isRatedGameActive()
       ? 'Rated game — Stockfish analysis is hidden.'
       : 'Stockfish 16 ready';
@@ -925,7 +816,7 @@ function handleEngineMessage(message) {
     if (pv) {
       engineTask.pv = pv[1];
       const san = sanLineFromUci(engineTask.fen, pv[1]);
-      if (san && engineTask.type !== 'play' && !isRatedGameActive()) {
+      if (san && engineTask.type !== 'play') {
         $('engineLine').textContent = 'Best line: ' + san;
       }
     }
@@ -938,28 +829,23 @@ function handleEngineMessage(message) {
   engineTask = null;
   updateEngineControls();
   if (task && task.cancelled) {
-    $('engineStatus').textContent = isRatedGameActive()
-      ? 'Rated game — Stockfish analysis is hidden.'
-      : 'Stockfish 16 ready';
+    $('engineStatus').textContent = 'Stockfish 16 ready';
   }
   if (task && !task.cancelled && task.type === 'review') {
     finishReganReviewSearch(task);
-  } else if (task && !task.cancelled && game && game.fen() === task.fen) {
+  } else if (task && !task.cancelled && game.fen() === task.fen) {
     const bestMove = line.split(/\s+/)[1];
     if (task.type === 'play' && puzzleMode === null && game.turn() === 'b') {
       applyEngineBestMove(task, bestMove);
       if (game.game_over()) {
-        $('engineStatus').textContent = isRatedGameActive()
-          ? 'Rated game complete.'
-          : 'Stockfish 16 ready';
-      } else if (!isRatedGameActive()) {
+        $('engineStatus').textContent = 'Stockfish 16 ready';
+      } else {
         requestEngine('evaluation');
       }
     } else if (task.type === 'hint') {
       const san = sanLineFromUci(task.fen, bestMove);
-      const pvSan = task.pv ? sanLineFromUci(task.fen, task.pv) : '';
       $('engineLine').textContent = san
-        ? 'Stockfish suggests ' + san + (pvSan ? ' (line: ' + pvSan + ')' : '.')
+        ? 'Stockfish suggests ' + san + '. Follow the line above to see why.'
         : 'No hint is available in this position.';
       $('engineStatus').textContent = 'Hint ready';
       $('coachTip').textContent = san
@@ -968,9 +854,7 @@ function handleEngineMessage(message) {
     } else if (task.type === 'analysis') {
       $('engineStatus').textContent = 'Analysis complete';
     } else if (task.type === 'evaluation') {
-      $('engineStatus').textContent = isRatedGameActive()
-        ? 'Rated game — Stockfish analysis is hidden.'
-        : 'Stockfish 16 ready';
+      $('engineStatus').textContent = 'Stockfish 16 ready';
     }
   }
 
@@ -982,12 +866,10 @@ function handleEngineMessage(message) {
 }
 
 function initializeStockfish() {
-  if (stockfishWorker || engineFailed) return;
-
-  if (typeof Worker === 'undefined') {
-    engineFailed = true;
-    $('engineStatus').textContent = 'Web Workers are not supported (using fallback bot).';
-    updateEngineControls();
+  if (stockfishWorker || typeof Worker === 'undefined') {
+    if (typeof Worker === 'undefined') {
+      $('engineStatus').textContent = 'Web Workers are not supported by this browser.';
+    }
     return;
   }
 
@@ -996,23 +878,14 @@ function initializeStockfish() {
     stockfishWorker.addEventListener('message', event => handleEngineMessage(event.data));
     stockfishWorker.addEventListener('error', () => {
       engineReady = false;
-      engineFailed = true;
-      stockfishWorker = null;
-      const hadPlayTask =
-        (engineTask && engineTask.type === 'play') ||
-        (queuedEngineTask && queuedEngineTask.type === 'play');
-      engineTask = null;
-      queuedEngineTask = null;
-      $('engineStatus').textContent = 'Stockfish failed to load (using fallback bot).';
-      $('engineLine').textContent = 'You can still play against the built-in fallback opponent.';
+      $('engineStatus').textContent = 'Stockfish failed to load. Check the engine files and reload.';
+      $('engineLine').textContent = 'The chessboard still works, but engine play and analysis are unavailable.';
       updateEngineControls();
-      if (hadPlayTask) fallbackBotMove();
     });
     stockfishWorker.postMessage('uci');
   } catch (error) {
-    engineFailed = true;
-    $('engineStatus').textContent = 'Could not start Stockfish (using fallback bot).';
-    $('engineLine').textContent = 'You can still play against the built-in fallback opponent.';
+    $('engineStatus').textContent = 'Could not start Stockfish: ' + error.message;
+    $('engineLine').textContent = 'Check that you opened this page through a local web server.';
     updateEngineControls();
   }
 }
@@ -1024,7 +897,7 @@ function cancelEngineTasks() {
     $('reganStatus').textContent = 'Review cancelled because the position changed.';
     $('reganSummary').textContent = 'No complete review was produced.';
   }
-  if (engineTask && !engineTask.cancelled && stockfishWorker) {
+  if (engineTask && stockfishWorker) {
     engineTask.cancelled = true;
     stockfishWorker.postMessage('stop');
   }
@@ -1047,17 +920,6 @@ function findKingSquare(color) {
 function render() {
   const board = $('board');
   board.innerHTML = '';
-  const evalBar = $('evalBar');
-  if (evalBar) evalBar.classList.toggle('flipped', flipped);
-
-  if (!game) {
-    $('turn').textContent = 'ERROR';
-    $('status').textContent = 'Could not load chess.min.js. Check that chess.min.js is in the same folder.';
-    $('moves').textContent = 'Chess library missing';
-    updateEngineControls();
-    return;
-  }
-
   const checkmate = game.in_checkmate();
   const checkedColor = game.in_check() ? game.turn() : null;
   const winnerColor = checkmate
@@ -1067,19 +929,18 @@ function render() {
   const winningSquare = winnerColor ? findKingSquare(winnerColor) : null;
 
   const files = flipped
-    ? ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']
-    : ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    ? ['h','g','f','e','d','c','b','a']
+    : ['a','b','c','d','e','f','g','h'];
 
   const ranks = flipped
-    ? [1, 2, 3, 4, 5, 6, 7, 8]
-    : [8, 7, 6, 5, 4, 3, 2, 1];
+    ? [1,2,3,4,5,6,7,8]
+    : [8,7,6,5,4,3,2,1];
 
   for (const r of ranks) {
     for (const f of files) {
       const square = f + r;
       const piece = game.get(square);
       const el = document.createElement('button');
-      el.type = 'button';
 
       const dark = (
         files.indexOf(f) + ranks.indexOf(r)
@@ -1175,15 +1036,13 @@ function render() {
       ? 'You resigned. Stockfish wins.'
       : checkmate
         ? game.turn() === 'w' ? 'Checkmate — Stockfish wins!' : 'Checkmate — you win!'
-        : game.in_draw()
-          ? 'Draw game.'
-          : checkedColor
-            ? checkedColor === 'w'
-              ? 'Check! Your king is attacked.'
-              : 'Check! Stockfish’s king is in check.'
-            : game.turn() === 'w'
-              ? 'Your move. Check for threats!'
-              : 'Stockfish is thinking...';
+      : game.in_draw()
+        ? 'Draw game.'
+        : checkedColor
+          ? 'Check! Your king is attacked.'
+          : game.turn() === 'w'
+            ? 'Your move. Check for threats!'
+            : 'Stockfish is thinking...';
 
   $('moves').textContent = game.history().length
     ? game.history().join(' · ')
@@ -1193,51 +1052,40 @@ function render() {
   updateEngineControls();
 }
 
-function animateMove(from, to) {
-  const fromSquare = $('board').querySelector(`[data-square="${from}"]`);
-  const toSquare = $('board').querySelector(`[data-square="${to}"]`);
-  const sourcePiece = fromSquare && fromSquare.querySelector('.piece');
+  function animateMove(from, to) {
+    const fromSquare = $('board').querySelector(`[data-square="${from}"]`);
+    const toSquare = $('board').querySelector(`[data-square="${to}"]`);
+    const sourcePiece = fromSquare && fromSquare.querySelector('.piece');
 
-  if (!sourcePiece || !toSquare) return;
+    if (!sourcePiece || !toSquare) return;
 
-  const sourceRect = fromSquare.getBoundingClientRect();
-  const targetRect = toSquare.getBoundingClientRect();
-  const flyingPiece = sourcePiece.cloneNode(true);
+    const sourceRect = fromSquare.getBoundingClientRect();
+    const targetRect = toSquare.getBoundingClientRect();
+    const flyingPiece = sourcePiece.cloneNode(true);
 
-  flyingPiece.className = 'piece flying-piece';
-  flyingPiece.style.left = sourceRect.left + 'px';
-  flyingPiece.style.top = sourceRect.top + 'px';
-  flyingPiece.style.width = sourceRect.width + 'px';
-  flyingPiece.style.height = sourceRect.height + 'px';
-  flyingPiece.style.fontSize =
-    getComputedStyle(sourcePiece).fontSize;
-  document.body.append(flyingPiece);
+    flyingPiece.className = 'piece flying-piece';
+    flyingPiece.style.left = sourceRect.left + 'px';
+    flyingPiece.style.top = sourceRect.top + 'px';
+    flyingPiece.style.width = sourceRect.width + 'px';
+    flyingPiece.style.height = sourceRect.height + 'px';
+    flyingPiece.style.fontSize =
+      getComputedStyle(sourcePiece).fontSize;
+    document.body.append(flyingPiece);
 
-  requestAnimationFrame(() => {
-    flyingPiece.style.transform =
-      `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`;
-  });
+    requestAnimationFrame(() => {
+      flyingPiece.style.transform =
+        `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px)`;
+    });
 
-  flyingPiece.addEventListener('transitionend', () => flyingPiece.remove(), {
-    once: true
-  });
-  setTimeout(() => flyingPiece.remove(), 350);
-}
-
-function matchesPuzzleOrStudy(target, move) {
-  if (typeof target.checkMove === 'function') {
-    return target.checkMove(move);
+    flyingPiece.addEventListener('transitionend', () => flyingPiece.remove(), {
+      once: true
+    });
+    setTimeout(() => flyingPiece.remove(), 350);
   }
-  return Boolean(
-    target.solution &&
-    move.from === target.solution.from &&
-    move.to === target.solution.to
-  );
-}
 
 function tap(square) {
-  if (!game || game.game_over() || resignedBy || game.turn() !== 'w' ||
-      (studyMode && (studyMode.solution || studyMode.checkMove) && studyMode.complete)) return;
+  if (game.game_over() || resignedBy || game.turn() !== 'w' ||
+      (studyMode && studyMode.solution && studyMode.complete)) return;
 
   const piece = game.get(square);
 
@@ -1249,16 +1097,16 @@ function tap(square) {
     });
 
     if (move) {
-      cancelEngineTasks();
+      lastMove = [move.from, move.to];
+      selected = null;
+      legalTargets = [];
+      animateMove(move.from, move.to);
+      render();
 
-      if (studyMode && (studyMode.solution || studyMode.checkMove) && !studyMode.complete) {
-        if (matchesPuzzleOrStudy(studyMode, move)) {
-          lastMove = [move.from, move.to];
-          selected = null;
-          legalTargets = [];
+      if (studyMode && studyMode.solution && !studyMode.complete) {
+        if (move.from === studyMode.solution.from &&
+            move.to === studyMode.solution.to) {
           studyMode.complete = true;
-          animateMove(move.from, move.to);
-          render();
           playSound(game.in_checkmate() ? 'mate' : 'solve');
           $('status').textContent = game.in_checkmate()
             ? 'Study complete — checkmate!'
@@ -1279,14 +1127,9 @@ function tap(square) {
 
       if (puzzleMode === 'daily') {
         if (game.in_checkmate()) {
-          lastMove = [move.from, move.to];
-          selected = null;
-          legalTargets = [];
           puzzleMode = 'daily-complete';
-          animateMove(move.from, move.to);
-          render();
           playSound('mate');
-          setStorage(dailyLessonKey, 'true');
+          localStorage.setItem(dailyLessonKey, 'true');
           updateDailyLesson();
           $('status').textContent = 'Daily lesson complete! You found checkmate.';
           $('coachTip').textContent = 'Brilliant! Qg7 is checkmate.';
@@ -1308,17 +1151,12 @@ function tap(square) {
 
       if (puzzleMode === 'active') {
         const puzzle = puzzles[puzzleIndex];
-        if (matchesPuzzleOrStudy(puzzle, move)) {
-          lastMove = [move.from, move.to];
-          selected = null;
-          legalTargets = [];
+        if (move.from === puzzle.solution.from && move.to === puzzle.solution.to) {
           puzzleMode = 'complete';
-          animateMove(move.from, move.to);
-          render();
           playSound('solve');
           $('status').textContent = puzzle.success;
           $('coachTip').textContent = 'Puzzle solved: ' + puzzle.success;
-          setStorage('nbaPuzzleSolved-' + puzzleIndex, 'true');
+          localStorage.setItem('nbaPuzzleSolved-' + puzzleIndex, 'true');
           $('puzzleCard').classList.add('solved');
           $('startPuzzle').textContent = 'Next puzzle';
         } else {
@@ -1326,7 +1164,6 @@ function tap(square) {
           game.undo();
           puzzleMode = 'active';
           selected = null;
-          legalTargets = [];
           lastMove = null;
           render();
           $('status').textContent = 'Not quite. ' + puzzle.hint;
@@ -1334,12 +1171,6 @@ function tap(square) {
         }
         return;
       }
-
-      lastMove = [move.from, move.to];
-      selected = null;
-      legalTargets = [];
-      animateMove(move.from, move.to);
-      render();
 
       playSound(
         game.in_checkmate() ? 'mate' :
@@ -1350,7 +1181,9 @@ function tap(square) {
       if (game.game_over()) {
         recordFinishedGame();
         updateRatingMode();
-      } else {
+      }
+
+      if (!game.game_over()) {
         botTimer = setTimeout(() => {
           botTimer = null;
           botMove();
@@ -1375,9 +1208,9 @@ function tap(square) {
 }
 
 function botMove() {
-  if (!game || game.game_over() || resignedBy || game.turn() !== 'b' ||
+  if (game.game_over() || resignedBy || game.turn() !== 'b' ||
       puzzleMode !== null ||
-      (studyMode && (studyMode.solution || studyMode.checkMove) && !studyMode.complete)) return;
+      (studyMode && studyMode.solution && !studyMode.complete)) return;
   requestEngine('play');
 }
 
@@ -1387,8 +1220,6 @@ function hint() {
     hikaru: 'Look for checks, captures and attacks. Scan forcing moves first!',
     levy: 'Pause for three seconds! What is your opponent attacking?'
   };
-
-  if (!game) return;
 
   if (reganReview) {
     $('coachTip').textContent = 'Finish or stop the game review before requesting another engine hint.';
@@ -1410,15 +1241,6 @@ function hint() {
   }
 
   if (game.game_over() || game.turn() !== 'w') return;
-
-  if (engineFailed) {
-    const legal = game.moves({ verbose: true });
-    const sample = legal.find(m => m.captured) || legal[0];
-    $('coachTip').textContent = sample
-      ? hints[coach] + ' Suggested move: ' + sample.san + '.'
-      : hints[coach];
-    return;
-  }
 
   $('engineLine').textContent = 'Stockfish will show its best line and evaluation here.';
   $('coachTip').textContent = hints[coach] + ' Stockfish is checking the position…';
@@ -1458,6 +1280,8 @@ $('stopReview').onclick = () => {
   resumeBotIfNeeded();
 };
 
+const engineSkillLabels = ['Beginner', 'Easy', 'Casual', 'Club', 'Strong', 'Maximum'];
+
 function setEngineSkill(value) {
   const skill = Math.max(0, Math.min(engineSkillLabels.length - 1, Number(value)));
   $('engineSkill').value = skill;
@@ -1467,11 +1291,8 @@ function setEngineSkill(value) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  if (game && game.history().length === 0 && !resignedBy && currentGameTrackable) {
-    currentGameOpponentRating = botRatings[skill] || botRatings[0];
-  }
-  if (engineReady && stockfishWorker && !engineTask) {
-    stockfishWorker.postMessage('setoption name Skill Level value ' + getStockfishSkill());
+  if (engineReady && stockfishWorker) {
+    stockfishWorker.postMessage('setoption name Skill Level value ' + skill);
   }
   renderTrainingStats();
 }
@@ -1491,26 +1312,8 @@ $('engineSkill').addEventListener('change', event => {
   setEngineSkill(event.target.value);
 });
 
-$('countRating').addEventListener('change', () => {
-  const enabled = $('countRating').checked;
-  setStorage('nbaChessRatingMode', enabled ? 'on' : 'off');
-  if (game && game.history().length === 0 && !resignedBy && currentGameTrackable && !currentGameRecorded) {
-    currentGameRated = enabled;
-    updateRatingMode();
-    if (!enabled) {
-      resetPositionEvaluation('Position estimate: checking with Stockfish…');
-      requestEngine('evaluation');
-    } else {
-      cancelEngineTasks();
-      resetPositionEvaluation('Position estimate: hidden during rated practice.');
-    }
-  } else {
-    updateRatingMode();
-  }
-});
-
 $('resign').onclick = () => {
-  if (!game || game.game_over() || resignedBy) return;
+  if (game.game_over() || resignedBy) return;
   playSound('ui');
   if (botTimer) {
     clearTimeout(botTimer);
@@ -1527,13 +1330,12 @@ $('resign').onclick = () => {
 
 $('soundToggle').onclick = () => {
   soundEnabled = !soundEnabled;
-  setStorage('nbaChessSound', soundEnabled ? 'on' : 'off');
+  localStorage.setItem('nbaChessSound', soundEnabled ? 'on' : 'off');
   updateSoundButton();
   if (soundEnabled) playSound('ui');
 };
 
 $('newGame').onclick = () => {
-  if (!game) return;
   playSound('ui');
   cancelEngineTasks();
   if (botTimer) {
@@ -1557,16 +1359,11 @@ $('newGame').onclick = () => {
   renderPuzzleCard();
   $('coachTip').textContent = 'New game! Try controlling the centre.';
   updateRatingMode();
-  if (currentGameRated) {
-    resetPositionEvaluation('Position estimate: hidden during rated practice.');
-  } else {
-    resetPositionEvaluation('Position estimate: checking with Stockfish…');
-    requestEngine('evaluation');
-  }
+  resetPositionEvaluation('Position estimate: checking with Stockfish…');
+  requestEngine('evaluation');
 };
 
 $('undo').onclick = () => {
-  if (!game) return;
   if (game.history().length || resignedBy) {
     playSound('ui');
     removeCurrentGameRecord();
@@ -1587,13 +1384,8 @@ $('undo').onclick = () => {
       puzzleMode = 'daily';
       game.load(puzzles[0].fen);
       $('status').textContent = 'Daily lesson: find checkmate. One move is enough.';
-    } else if (studyMode) {
-      const setup = studyPositions[studyMode.lesson.name];
-      if (setup) {
-        game.load(setup.fen);
-        studyMode.complete = false;
-      }
     } else {
+      studyMode = null;
       if (game.history().length) game.undo();
 
       if (game.turn() === 'b' && game.history().length) {
@@ -1606,7 +1398,7 @@ $('undo').onclick = () => {
     lastMove = null;
     render();
     updateRatingMode();
-    if (puzzleMode === null && !resignedBy && !isRatedGameActive()) {
+    if (puzzleMode === null && !resignedBy) {
       resetPositionEvaluation('Position estimate: checking with Stockfish…');
       requestEngine('evaluation');
     }
@@ -1665,7 +1457,7 @@ function showLessons(query = $('lessonSearch').value) {
 
   if (!found.length) {
     $('lessonList').innerHTML =
-      '<p class="lesson-empty">No lessons found.</p>';
+      '<p class="mini">No lessons found.</p>';
     return;
   }
 
@@ -1689,8 +1481,7 @@ function showLessons(query = $('lessonSearch').value) {
     desc.textContent = lesson.desc;
 
     const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button button-small button-green';
+    button.className = 'btn';
     button.textContent = 'Study this';
 
     button.onclick = () => {
@@ -1719,7 +1510,6 @@ function stepLesson(direction) {
 }
 
 function startLessonStudy(lesson) {
-  if (!game) return;
   const setup = studyPositions[lesson.name];
   if (!setup || !game.load(setup.fen)) {
     $('status').textContent = 'Could not load the board for this lesson.';
@@ -1741,7 +1531,6 @@ function startLessonStudy(lesson) {
   studyMode = {
     lesson,
     solution: setup.solution || null,
-    checkMove: setup.checkMove || null,
     hint: setup.hint,
     complete: false
   };
@@ -1750,16 +1539,15 @@ function startLessonStudy(lesson) {
   legalTargets = [];
   lastMove = null;
   render();
-  const hasObjective = Boolean(setup.solution || setup.checkMove);
-  $('status').textContent = hasObjective
+  $('status').textContent = setup.solution
     ? lesson.name + ' — find the best move.'
     : lesson.name + ' — try the position on the board.';
   $('coachTip').textContent = 'Lesson: ' + setup.hint;
   $('coachMessage').textContent = setup.hint;
-  resetPositionEvaluation(hasObjective
+  resetPositionEvaluation(setup.solution
     ? 'Position estimate: solve the study to reveal it.'
     : 'Position estimate: checking with Stockfish…');
-  if (!hasObjective) requestEngine('evaluation');
+  if (!setup.solution) requestEngine('evaluation');
   $('board').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
@@ -1806,7 +1594,6 @@ $('speakCoach').onclick = () => {
   speech.lang = 'en-US';
   speech.rate = .96;
   speech.onend = () => $('coachPortrait').classList.remove('talking');
-  speech.onerror = () => $('coachPortrait').classList.remove('talking');
   window.speechSynthesis.speak(speech);
 
   const portrait = $('coachPortrait');
@@ -1824,7 +1611,7 @@ function renderPuzzleCard() {
   $('startPuzzle').textContent =
     puzzleMode === 'complete'
       ? 'Next puzzle'
-      : getStorage('nbaPuzzleSolved-' + puzzleIndex) === 'true'
+      : localStorage.getItem('nbaPuzzleSolved-' + puzzleIndex) === 'true'
       ? 'Play again'
       : 'Start puzzle';
 
@@ -1833,7 +1620,7 @@ function renderPuzzleCard() {
   puzzles.forEach((_, index) => {
     const dot = document.createElement('span');
     dot.classList.toggle('active', index === puzzleIndex);
-    if (getStorage('nbaPuzzleSolved-' + index) === 'true') {
+    if (localStorage.getItem('nbaPuzzleSolved-' + index) === 'true') {
       dot.classList.add('solved');
     }
     dot.setAttribute('aria-label', 'Puzzle ' + (index + 1));
@@ -1844,7 +1631,7 @@ function renderPuzzleCard() {
 }
 
 function updateDailyLesson() {
-  const completed = getStorage(dailyLessonKey) === 'true';
+  const completed = localStorage.getItem(dailyLessonKey) === 'true';
   $('lessonCount').textContent = completed ? 'Complete' : '1/1';
   $('dailyLesson').querySelector('.progress span').style.width =
     completed ? '100%' : '0%';
@@ -1853,7 +1640,6 @@ function updateDailyLesson() {
 }
 
 function loadPuzzle(index) {
-  if (!game) return;
   playSound('ui');
   cancelEngineTasks();
   if (botTimer) {
@@ -1893,7 +1679,6 @@ $('previousPuzzle').onclick = () => loadPuzzle(puzzleIndex - 1);
 $('nextPuzzle').onclick = () => loadPuzzle(puzzleIndex + 1);
 
 $('startDailyLesson').onclick = () => {
-  if (!game) return;
   playSound('ui');
   cancelEngineTasks();
   if (botTimer) {
@@ -1929,7 +1714,7 @@ showLessons();
 renderPuzzleCard();
 updateDailyLesson();
 updateSoundButton();
-$('countRating').checked = getStorage('nbaChessRatingMode') !== 'off';
+$('countRating').checked = localStorage.getItem('nbaChessRatingMode') !== 'off';
 currentGameId = newGameId();
 currentGameRated = $('countRating').checked;
 currentGameOpponentRating = botRatings[Number($('engineSkill').value)] || botRatings[0];
@@ -1937,8 +1722,8 @@ renderTrainingStats();
 updateRatingMode();
 render();
 updateEngineControls();
-if (game) initializeStockfish();
-```
+initializeStockfish();
+
 
 
 
