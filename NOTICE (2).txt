@@ -1,0 +1,12 @@
+Stockfish.js browser engine bundle
+---------------------------------
+
+This project includes Stockfish.js 16.0.0, single-threaded WebAssembly files
+from https://www.npmjs.com/package/stockfish/v/16.0.0.
+
+The Stockfish engine is distributed under the GNU General Public License,
+version 3. The full license is in Copying.txt. The engine's corresponding
+source and build information are available from the Stockfish.js project:
+https://github.com/nmrugg/stockfish.js
+
+The Stockfish engine is separate from the NBA HUB Chess Academy application.
