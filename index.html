@@ -1,13 +1,17 @@
+Here are the three complete files ready to copy and paste directly into your repository.
+
+### 1. Paste into `index.html`
+```html
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171a1f">
-  <meta id="csrfToken" name="_csrf" content="" th:content="${_csrf.token}">
-  <meta id="csrfHeader" name="_csrf_header" content="X-CSRF-Token" th:content="${_csrf.headerName}">
+  <meta id="csrfToken" name="_csrf" content="">
+  <meta id="csrfHeader" name="_csrf_header" content="X-CSRF-Token">
   <title>NBA HUB Chess Academy</title>
-  <link rel="stylesheet" href="style.css?v=20261216-9">
+  <link rel="stylesheet" href="style.css?v=20261216-11">
   <script src="chess.min.js"></script>
 </head>
 <body>
@@ -54,7 +58,7 @@
         <div class="play-layout">
           <div class="board-column">
             <div class="board-frame">
-              <div class="evaluation-bar" aria-label="Position evaluation">
+              <div class="evaluation-bar" id="evalBar" aria-label="Position evaluation">
                 <span id="evalFill"></span>
               </div>
               <div class="board" id="board" role="grid" aria-label="Chess board"></div>
@@ -279,7 +283,7 @@
     <span>NBA HUB Chess Academy · Powered by Stockfish 16</span>
     <span><a href="https://nba-hub.xyz.lk/" target="_blank" rel="noreferrer">Visit NBA HUB</a> · <a href="engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="engine/Readme.md" target="_blank" rel="noreferrer">Stockfish.js source notice</a></span>
   </footer>
-  <script src="script.js?v=20261216-10"></script>
+  <script src="script.js?v=20261216-11"></script>
   <script src="chat.js?v=20261216-9"></script>
   <script type="module" src="firebase-auth.js?v=20261216-9"></script>
 </body>
