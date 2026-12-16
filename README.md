@@ -1,31 +1,59 @@
 # NBA HUB Chess Academy
 
-## Run locally
+A chess training site that runs entirely in the browser: Stockfish games, lessons, puzzles, Firebase sign-in and live chat. It needs no server, so it can be hosted on GitHub Pages.
 
-Live Server is not enough for live chat or authentication; both require the Node.js backend. From this folder, run:
+## Turn on sign-in and chat
 
-```powershell
-npm install
-npm start
+The chess side works straight away. Sign-in and chat need a free Firebase project.
+
+1. Go to https://console.firebase.google.com and create a project.
+2. **Authentication > Get started > Sign-in method:** turn on **Email/Password** and **Google**.
+3. **Realtime Database > Create database:** choose a location near your players and start in **locked mode**.
+4. **Realtime Database > Rules:** replace everything with the contents of `database.rules.json`, then click **Publish**.
+5. **Project settings > General > Your apps:** add a web app (the `</>` icon). Copy its values into `firebase-config.js`. If `databaseURL` is missing, copy the address shown at the top of the Realtime Database page.
+6. **Authentication > Settings > Authorized domains:** add `YOUR-USERNAME.github.io`. Add `localhost` too if you want to test on your computer.
+
+The values in `firebase-config.js` are meant to be public. The published rules are what protect the data. Never upload a Firebase service-account key.
+
+## Put it on GitHub Pages
+
+1. Upload the files to a GitHub repository, with `index.html` at the top level.
+2. In the repository, open **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/ (root)`.
+
+Do not upload `store.json`.
+
+## Test on your computer
+
+Run this in the project folder, then open http://localhost:8000. Opening `index.html` by double-clicking will not work.
+
+```
+python3 -m http.server 8000
 ```
 
-Then open `http://127.0.0.1:3000` and keep the server running. If PowerShell says `node` is not recognized, add the installed Node folder to the current terminal first:
+## Looking after the chat
 
-```powershell
-$env:Path = 'C:\Program Files\nodejs;' + $env:Path
-```
+- **Who can join:** people with a verified email address and a username. Google accounts count as verified.
+- **Limits:** 280 characters a message, and about two seconds between messages.
+- **Swearing:** blocks the message and permanently bans the account. The word list is in `word-filter.js` and `database.rules.json`; change both, then publish the rules again.
+- **Lift a ban:** in the Realtime Database, delete that person's entry under `bans`.
+- **Make yourself a moderator:** copy your User UID from **Authentication > Users**. In the Realtime Database, add `admins`, then your UID under it with the value `true`. Reload the site and each message gets a **Remove** button.
 
-## Configure Firebase sign-in
+A word filter cannot catch everything. If children use the chat, have an adult watching it.
 
-1. Create a Firebase project and register a web app. In Firebase Authentication, enable Email/Password and Google sign-in, and add `127.0.0.1` to the authorized domains (or `localhost` if you use that hostname).
-2. Copy `.env.example` to `.env` and fill in the web-app values from Firebase Project settings. These web configuration values identify the Firebase project; they are not Admin credentials.
-3. Configure Firebase Admin Application Default Credentials for the same project. For local development, use `gcloud auth application-default login`, or set `GOOGLE_APPLICATION_CREDENTIALS` in your local environment to the path of a private service-account JSON file. Never commit that credential file.
-4. Restart the Node server and open the app at `http://127.0.0.1:3000`.
+## Files
 
-The browser uses Firebase in-memory persistence. Sign-up sends an email verification link; verify the address before logging in. The Node server verifies Firebase ID tokens with Firebase Admin, protects sign-in and sign-out with CSRF tokens, and issues an HttpOnly session cookie. Sessions are held in memory, so users must sign in again after a server restart. If Firebase or Admin credentials are not configured, the sign-in buttons stay disabled.
+| File | What it does |
+| --- | --- |
+| `index.html`, `style.css` | The page and its design |
+| `script.js` | Chess games, lessons, puzzles and ratings |
+| `ui.js` | Menu and parallax scrolling |
+| `firebase-config.js` | Your Firebase settings |
+| `firebase-auth.js` | Sign-up, sign-in and usernames |
+| `chat.js`, `word-filter.js` | Live chat |
+| `database.rules.json` | Security rules to paste into Firebase |
 
-## Data, rating, and moderation
+The old Node server and its leftovers are no longer used: `server.js`, `.env.example`, `store.json`, `package.json`, `package-lock.json`, `.package-lock.json`, `index.js`, `index.cjs`, `index.d.ts`, `string-utils.js`, `tokenize-arg-string.js`, `yargs-parser.js`, `yargs-parser-types.js`.
 
-Chat messages and permanent Firebase-UID chat bans are stored under `data/`. The chat is intended for a small trusted group until deployed behind HTTPS with persistent storage and an appropriate moderation and account-recovery process. To make it reachable on a network, configure the hosting environment to bind `HOST=0.0.0.0` and provide HTTPS through a trusted host or reverse proxy; set `TRUST_PROXY=1` only when HTTPS terminates at a trusted proxy.
+## Credits
 
-The rating is a local training estimate against approximate bot ratings, not an official Elo rating. Rated games hide in-app hints, analysis, review, position evaluations, and bot-strength changes. Unrated practice remains available for Stockfish study. Move quality alone cannot reliably prove external-engine use, so the app does not automatically ban players based on strong moves.
+Stockfish 16 and Stockfish.js are GPLv3 (`Copying.txt`). Piece drawings are by Cburnett and Rfc1394, CC BY-SA 3.0. Fonts are Big Shoulders and Figtree, SIL Open Font License. Photo credits are on the page.

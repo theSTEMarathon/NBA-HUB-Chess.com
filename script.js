@@ -1,8 +1,16 @@
 
-const PIECES = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
-};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Piece drawings live in the hidden <svg> at the top of index.html.
+function pieceElement(piece) {
+  const icon = document.createElementNS(SVG_NS, 'svg');
+  icon.setAttribute('viewBox', '0 0 40 40');
+  icon.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', '#' + piece.color + piece.type);
+  icon.append(use);
+  return icon;
+}
 
 const lessons = [
   {
@@ -72,6 +80,7 @@ let selected = null;
 let legalTargets = [];
 let flipped = false;
 let lastMove = null;
+let arrivingSquare = null;
 let coach = 'levy';
 let botTimer = null;
 let puzzleMode = null;
@@ -194,8 +203,8 @@ function saveTrainingGame(result) {
   if (rated) {
     const newRating = currentEstimatedRating(records);
     $('lastRatingResult').textContent =
-      outcome + ' · estimated rating ' +
-      (ratingDelta > 0 ? '+' : '') + ratingDelta + ' → ' + newRating + '.';
+      outcome + '. Estimated rating ' +
+      (ratingDelta > 0 ? '+' : '') + ratingDelta + ', now ' + newRating + '.';
   } else {
     $('lastRatingResult').textContent =
       outcome + ' saved as practice; this game did not change your estimated rating.';
@@ -232,7 +241,7 @@ const coachProfiles = {
   magnus: {
     name: 'Magnus-style',
     className: 'magnus',
-    image: 'assets/magnus-carlsen.jpg',
+    image: 'magnus-carlsen.webp',
     alt: 'Photo of Magnus Carlsen',
     message: 'Great chess grows from good plans. Improve your pieces before attacking.',
     voice: 'Great chess grows from good plans. Improve your pieces before attacking.'
@@ -240,7 +249,7 @@ const coachProfiles = {
   hikaru: {
     name: 'Hikaru-style',
     className: 'hikaru',
-    image: 'assets/hikaru-nakamura.jpg',
+    image: 'hikaru-nakamura.webp',
     alt: 'Photo of Hikaru Nakamura',
     message: 'Look for checks, captures and attacks. Fast pattern recognition wins games!',
     voice: 'Look for checks, captures and attacks. Fast pattern recognition wins games.'
@@ -248,7 +257,7 @@ const coachProfiles = {
   levy: {
     name: 'Levy-style',
     className: 'levy',
-    image: 'assets/levy-rozman.jpg',
+    image: 'levy-rozman.webp',
     alt: 'Photo of Levy Rozman',
     message: 'Welcome! Pause for three seconds, explain the position, and look for a plan.',
     voice: 'Welcome. Pause for three seconds, explain the position, and look for a plan.'
@@ -357,7 +366,7 @@ const $ = id => document.getElementById(id);
 
 function updateSoundButton() {
   $('soundToggle').textContent =
-    soundEnabled ? '🔊 Sound effects: on' : '🔇 Sound effects: off';
+    soundEnabled ? 'Sound on' : 'Sound off';
   $('soundToggle').setAttribute('aria-pressed', String(soundEnabled));
 }
 
@@ -425,10 +434,13 @@ function updateEngineControls() {
     game.game_over() || Boolean(resignedBy) || game.turn() !== 'w' ||
     Boolean(reganReview) || ratingLock;
   $('resign').disabled = Boolean(game.game_over() || resignedBy);
-  $('engineSkill').disabled = ratingLock;
+  // Strength stays open until the first move of a rated game.
+  const strengthLock = ratingLock && game.history().length > 0;
+  $('engineSkill').disabled = strengthLock;
   document.querySelectorAll('.level-button').forEach(button => {
-    button.disabled = ratingLock;
+    button.disabled = strengthLock;
   });
+  $('countRating').disabled = strengthLock;
 }
 
 function updateRatingMode() {
@@ -665,8 +677,8 @@ function finishReganReviewSearch(task) {
   $('reganStatus').textContent = 'Review complete.';
   $('engineStatus').textContent = 'Stockfish 16 ready';
   $('reganSummary').textContent =
-    reganReview.losses.length + ' White move(s) · average loss ' +
-    Math.round(average) + ' cp · large errors (100+ cp): ' + largeErrors;
+    reganReview.losses.length + ' of your moves checked. Average loss: ' +
+    Math.round(average) + ' centipawns. Big mistakes: ' + largeErrors + '.';
   reganReview = null;
   updateEngineControls();
   resumeBotIfNeeded();
@@ -875,7 +887,7 @@ function initializeStockfish() {
   }
 
   try {
-    stockfishWorker = new Worker('engine/stockfish-nnue-16-single.js');
+    stockfishWorker = new Worker('stockfish-nnue-16-single.js');
     stockfishWorker.addEventListener('message', event => handleEngineMessage(event.data));
     stockfishWorker.addEventListener('error', () => {
       engineReady = false;
@@ -960,7 +972,8 @@ function render() {
         const span = document.createElement('span');
         span.className =
           'piece ' + (piece.color === 'w' ? 'white' : 'black');
-        span.textContent = PIECES[piece.color][piece.type];
+        if (square === arrivingSquare) span.classList.add('arriving');
+        span.append(pieceElement(piece));
         el.append(span);
       }
 
@@ -993,7 +1006,12 @@ function render() {
         crown.className = 'crown-marker';
         crown.setAttribute('role', 'img');
         crown.setAttribute('aria-label', 'Winning king');
-        crown.textContent = '👑';
+        const crownIcon = document.createElementNS(SVG_NS, 'svg');
+        crownIcon.setAttribute('viewBox', '0 0 24 24');
+        const crownPath = document.createElementNS(SVG_NS, 'path');
+        crownPath.setAttribute('d', 'M4 18h16l1.5-10-5 3.5L12 5l-4.5 6.5-5-3.5z');
+        crownIcon.append(crownPath);
+        crown.append(crownIcon);
         el.append(crown);
       }
 
@@ -1027,10 +1045,10 @@ function render() {
   }
 
   $('turn').textContent = game.game_over() || resignedBy
-    ? 'GAME OVER'
+    ? 'Game over'
     : game.turn() === 'w'
-      ? 'YOUR MOVE'
-      : 'STOCKFISH THINKING';
+      ? 'Your move'
+      : 'Stockfish to move';
 
   $('status').textContent =
     resignedBy === 'w'
@@ -1042,15 +1060,35 @@ function render() {
         : checkedColor
           ? 'Check! Your king is attacked.'
           : game.turn() === 'w'
-            ? 'Your move. Check for threats!'
-            : 'Stockfish is thinking...';
+            ? 'Check for threats before you move.'
+            : 'Stockfish is choosing a reply.';
 
-  $('moves').textContent = game.history().length
-    ? game.history().join(' · ')
-    : 'No moves yet';
+  renderMoves();
+  arrivingSquare = null;
 
   $('undo').disabled = game.history().length === 0 && !resignedBy;
   updateEngineControls();
+}
+
+function renderMoves() {
+  const history = game.history();
+  const list = $('moves');
+  list.replaceChildren();
+  if (!history.length) {
+    list.textContent = 'No moves yet';
+    return;
+  }
+  for (let index = 0; index < history.length; index += 2) {
+    const row = document.createElement('div');
+    row.className = 'move-row';
+    [index / 2 + 1 + '.', history[index], history[index + 1] || ''].forEach(text => {
+      const cell = document.createElement('span');
+      cell.textContent = text;
+      row.append(cell);
+    });
+    list.append(row);
+  }
+  list.scrollTop = list.scrollHeight;
 }
 
   function animateMove(from, to) {
@@ -1059,6 +1097,7 @@ function render() {
     const sourcePiece = fromSquare && fromSquare.querySelector('.piece');
 
     if (!sourcePiece || !toSquare) return;
+    arrivingSquare = to;
 
     const sourceRect = fromSquare.getBoundingClientRect();
     const targetRect = toSquare.getBoundingClientRect();
@@ -1069,8 +1108,6 @@ function render() {
     flyingPiece.style.top = sourceRect.top + 'px';
     flyingPiece.style.width = sourceRect.width + 'px';
     flyingPiece.style.height = sourceRect.height + 'px';
-    flyingPiece.style.fontSize =
-      getComputedStyle(sourcePiece).fontSize;
     document.body.append(flyingPiece);
 
     requestAnimationFrame(() => {
@@ -1295,8 +1332,17 @@ function setEngineSkill(value) {
   if (engineReady && stockfishWorker) {
     stockfishWorker.postMessage('setoption name Skill Level value ' + skill);
   }
+  if (!game.history().length) currentGameOpponentRating = botRatings[skill];
   renderTrainingStats();
 }
+
+$('countRating').addEventListener('change', event => {
+  localStorage.setItem('nbaChessRatingMode', event.target.checked ? 'on' : 'off');
+  if (game.history().length || !currentGameTrackable || currentGameRecorded || resignedBy) return;
+  currentGameRated = event.target.checked;
+  updateRatingMode();
+  if (!currentGameRated) requestEngine('evaluation');
+});
 
 $('engineSkill').addEventListener('input', event => {
   setEngineSkill(event.target.value);
@@ -1422,14 +1468,16 @@ document.querySelectorAll('.coachPick').forEach(button => {
 
     document.querySelectorAll('.coachPick').forEach(item => {
       item.textContent = 'Select';
+      item.closest('.coach').classList.remove('active');
     });
 
-    button.textContent = 'Selected ✓';
+    button.textContent = 'Selected';
+    button.closest('.coach').classList.add('active');
     $('coachName').textContent = profile.name;
     $('coachMessage').textContent = profile.message;
 
     const portrait = $('coachPortrait');
-    portrait.className = 'coachPortrait ' + profile.className;
+    portrait.className = 'coach-portrait ' + profile.className;
     portrait.src = profile.image;
     portrait.alt = profile.alt;
     portrait.classList.add('talking');
@@ -1478,11 +1526,10 @@ function showLessons(query = $('lessonSearch').value) {
 
     const desc = document.createElement('div');
     desc.className = 'mini';
-    desc.style.marginTop = '5px';
     desc.textContent = lesson.desc;
 
     const button = document.createElement('button');
-    button.className = 'btn';
+    button.className = 'button button-small';
     button.textContent = 'Study this';
 
     button.onclick = () => {
@@ -1606,7 +1653,7 @@ $('speakCoach').onclick = () => {
 function renderPuzzleCard() {
   const puzzle = puzzles[puzzleIndex];
   $('puzzleTag').textContent =
-    'PUZZLE ' + (puzzleIndex + 1) + ' · ' + (puzzle.theme || 'TACTICS');
+    'Puzzle ' + (puzzleIndex + 1) + ': ' + (puzzle.theme || 'Tactics');
   $('puzzleTitle').textContent = puzzle.title;
   $('puzzleDescription').textContent = puzzle.description;
   $('startPuzzle').textContent =
@@ -1628,7 +1675,7 @@ function renderPuzzleCard() {
     dots.append(dot);
   });
   $('puzzlePosition').textContent =
-    (puzzleIndex + 1) + ' / ' + puzzles.length + ' · endless rotation';
+    (puzzleIndex + 1) + ' of ' + puzzles.length;
 }
 
 function updateDailyLesson() {
