@@ -1,3 +1,4 @@
+
 :root {
   color-scheme: dark;
   --page: #171a1f;
@@ -341,7 +342,7 @@ h1 span {
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .1);
   border-radius: 4px;
-  background: #e7e7e7;
+  background: #34383d;
 }
 
 .evaluation-bar span {
@@ -349,8 +350,13 @@ h1 span {
   inset: auto 0 0;
   height: 50%;
   border-radius: 2px 2px 0 0;
-  background: #34383d;
+  background: #e7e7e7;
   transition: height .35s ease;
+}
+
+.evaluation-bar.flipped span {
+  inset: 0 0 auto;
+  border-radius: 0 0 2px 2px;
 }
 
 .board {
@@ -377,8 +383,11 @@ h1 span {
   min-height: 0;
   padding: 0;
   aspect-ratio: 1;
+  overflow: hidden;
   border: 0;
   border-radius: 0;
+  appearance: none;
+  -webkit-appearance: none;
   cursor: pointer;
   line-height: 1;
 }
@@ -587,6 +596,7 @@ h1 span {
   display: grid;
   gap: 5px;
   min-height: 62px;
+  margin-top: 12px;
   padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -955,6 +965,12 @@ input[type="range"] {
   margin: 5px 0 8px;
   color: var(--muted);
   font-size: 11px;
+}
+
+.lesson-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .puzzle-icon {
@@ -1523,7 +1539,7 @@ input[type="range"] {
   }
 
   .piece {
-    font-size: clamp(23px, 10vw, 42px);
+    font-size: clamp(20px, 8.5vw, 40px);
   }
 
   .board-tools {
@@ -1541,3 +1557,4 @@ input[type="range"] {
     transition-duration: .01ms !important;
   }
 }
+```
