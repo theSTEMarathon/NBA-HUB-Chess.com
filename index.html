@@ -1,174 +1,286 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171a1f">
+  <meta id="csrfToken" name="_csrf" content="" th:content="${_csrf.token}">
+  <meta id="csrfHeader" name="_csrf_header" content="X-CSRF-Token" th:content="${_csrf.headerName}">
   <title>NBA HUB Chess Academy</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261216-9">
   <script src="chess.min.js"></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand">NBA <span>HUB</span> <b>CHESS</b></div>
-  <nav>
-    <a href="#play">Play</a>
-    <a href="#coaches">Coaches</a>
-    <a href="#learn">Lessons</a>
-    <a class="pill" href="https://nba-hub.xyz.lk/" target="_blank">NBA HUB ↗</a>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="NBA HUB Chess Academy home">
+      <span class="brand-mark">N</span>
+      <span>NBA HUB <b>CHESS</b></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#play">Play</a>
+      <a href="#coaches">Coaches</a>
+      <a href="#learn">Lessons</a>
+      <a href="#puzzles">Puzzles</a>
+    </nav>
+    <a class="nav-cta" href="https://nba-hub.xyz.lk/" target="_blank" rel="noreferrer">NBA HUB ↗</a>
+  </header>
+  <nav class="quick-practice" aria-label="Quick practice navigation">
+    <span>Endless practice</span>
+    <button class="button button-green button-small" id="quickNextLesson" type="button">Next lesson</button>
+    <button class="button button-small" id="quickNextPuzzle" type="button">Next puzzle</button>
   </nav>
-</header>
 
-<main class="wrap">
-  <section class="hero">
-    <div>
-      <div class="eyebrow">THE BEGINNER TRAINING ARENA</div>
-      <h1>From 0 to your first <span>200 Elo.</span></h1>
-      <p>Learn chess one move at a time.</p>
+  <main class="page" id="top">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">BEGINNER TRAINING ARENA</p>
+        <h1>Make your next move <span>count.</span></h1>
+        <p class="hero-copy">Play, learn, and review your chess with a local Stockfish engine.</p>
+      </div>
+      <div class="hero-chip"><strong>START HERE</strong><span>One move at a time</span></div>
+    </section>
+
+    <div class="main-grid" id="play">
+      <section class="card play-card" aria-labelledby="board-title">
+        <div class="section-heading board-heading">
+          <div>
+            <p class="eyebrow">PRACTICE BOARD</p>
+            <h2 id="board-title">Play Stockfish</h2>
+            <p class="muted">You play White · Stockfish plays Black</p>
+          </div>
+          <span class="turn-badge" id="turn">YOUR MOVE</span>
+        </div>
+
+        <div class="play-layout">
+          <div class="board-column">
+            <div class="board-frame">
+              <div class="evaluation-bar" aria-label="Position evaluation">
+                <span id="evalFill"></span>
+              </div>
+              <div class="board" id="board" role="grid" aria-label="Chess board"></div>
+            </div>
+            <div class="game-info">
+              <strong id="status" aria-live="polite">Your move. Try controlling the centre!</strong>
+              <div class="move-list" id="moves">No moves yet</div>
+            </div>
+            <section class="engine-panel" id="enginePanel" aria-live="polite">
+              <div class="engine-heading">
+                <div>
+                  <p class="eyebrow">LOCAL ENGINE</p>
+                  <h3>Stockfish study</h3>
+                </div>
+                <span class="eval-label" id="engineScore">Eval: --</span>
+              </div>
+              <p class="position-outcome" id="positionOutcome" data-state="unknown" aria-live="polite">Position estimate: waiting for Stockfish…</p>
+              <p class="muted" id="engineStatus">Loading Stockfish…</p>
+              <p id="engineLine">Play a move, ask for a hint, or analyze this position.</p>
+              <div class="button-row">
+                <button class="button button-green" id="startAnalysis" type="button">Analyze position</button>
+                <button class="button" id="stopAnalysis" type="button" disabled>Stop analysis</button>
+              </div>
+            </section>
+          </div>
+
+          <aside class="board-tools" aria-label="Game controls">
+            <button class="button button-green" id="newGame" type="button">↻ New game</button>
+            <button class="button" id="undo" type="button" disabled>↶ Undo</button>
+            <button class="button" id="hint" type="button">💡 Hint</button>
+            <button class="button" id="flip" type="button">⇅ Flip board</button>
+            <button class="button button-danger" id="resign" type="button">Resign</button>
+            <button class="button" id="soundToggle" type="button" aria-pressed="true">🔊 Sound effects: on</button>
+            <label class="rating-toggle">
+              <input id="countRating" type="checkbox" checked>
+              <span>Use rating mode for games</span>
+            </label>
+            <p class="muted small-note" id="ratingModeStatus">Rated practice hides Stockfish hints and analysis for this game.</p>
+            <label class="strength-label" for="engineSkill">
+              Stockfish strength <span id="skillValue">Beginner</span>
+            </label>
+            <input id="engineSkill" type="range" min="0" max="5" value="0">
+            <div class="level-buttons" role="group" aria-label="Stockfish difficulty levels">
+              <button class="level-button active" type="button" data-skill="0" aria-pressed="true">Beginner</button>
+              <button class="level-button" type="button" data-skill="1" aria-pressed="false">Easy</button>
+              <button class="level-button" type="button" data-skill="2" aria-pressed="false">Casual</button>
+              <button class="level-button" type="button" data-skill="3" aria-pressed="false">Club</button>
+              <button class="level-button" type="button" data-skill="4" aria-pressed="false">Strong</button>
+              <button class="level-button" type="button" data-skill="5" aria-pressed="false">Maximum</button>
+            </div>
+            <p class="coach-tip" id="coachTip">Coach tip: Develop your knights and bishops!</p>
+            <p class="muted small-note">Stockfish runs locally in your browser. No chatbot required.</p>
+          </aside>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <section class="card" id="coaches">
+          <div class="section-heading">
+            <div><p class="eyebrow">LEARN WITH A GUIDE</p><h2>Choose a coach</h2></div>
+          </div>
+          <div class="coach-stage">
+            <img class="coach-portrait levy" id="coachPortrait" src="assets/levy-rozman.jpg" alt="Photo of Levy Rozman">
+            <div class="coach-speech">
+              <strong id="coachName">Levy-style</strong>
+              <p id="coachMessage">Welcome! Pause for three seconds, explain the position, and look for a plan.</p>
+              <button class="button button-small" id="speakCoach" type="button">🔊 Hear narrated tip</button>
+            </div>
+          </div>
+          <input class="search" id="coachSearch" type="search" placeholder="Search coaches…" aria-label="Search coaches">
+          <div class="coach-list" id="coachList">
+            <article class="coach" data-search="magnus carlsen positional endgame">
+              <img class="avatar portraitTiny magnus" src="assets/magnus-carlsen.jpg" alt="">
+              <div class="coach-copy"><b>Magnus-style</b><p>Positional play &amp; endgames</p></div>
+              <button class="button button-small coachPick" data-coach="magnus" type="button">Select</button>
+            </article>
+            <article class="coach" data-search="hikaru nakamura tactics speed">
+              <img class="avatar portraitTiny hikaru" src="assets/hikaru-nakamura.jpg" alt="">
+              <div class="coach-copy"><b>Hikaru-style</b><p>Quick tactics &amp; patterns</p></div>
+              <button class="button button-small coachPick" data-coach="hikaru" type="button">Select</button>
+            </article>
+            <article class="coach" data-search="levy rozman gotham chess beginner">
+              <img class="avatar portraitTiny levy" src="assets/levy-rozman.jpg" alt="">
+              <div class="coach-copy"><b>Levy-style</b><p>Friendly beginner explanations</p></div>
+              <button class="button button-small coachPick" data-coach="levy" type="button">Select</button>
+            </article>
+          </div>
+          <p class="muted small-note">Unofficial coach-inspired tips. Narration uses your device’s synthetic voice, not the coaches’ real voices. Photos are used under their listed licenses; no endorsement is implied.</p>
+          <details class="credits">
+            <summary>Photo credits &amp; licenses</summary>
+            <p><a href="https://commons.wikimedia.org/wiki/File:Magnus_Carlsen_in_2025.jpg" target="_blank" rel="noreferrer">Magnus Carlsen photo</a> by Miroslav.vajdic, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+            <p><a href="https://commons.wikimedia.org/wiki/File:Hikaru_Nakamura_(2016)_crop.jpg" target="_blank" rel="noreferrer">Hikaru Nakamura photo</a> by Andreas Kontokanis, cropped by DS28, <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noreferrer">CC BY-SA 2.0</a>.</p>
+            <p><a href="https://commons.wikimedia.org/wiki/File:Levy_Rozman_portrait_2023.jpg" target="_blank" rel="noreferrer">Levy Rozman photo</a> by Σ, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.</p>
+          </details>
+        </section>
+
+        <section class="card" id="learn">
+          <div class="section-heading">
+            <div><p class="eyebrow">BUILD YOUR BASICS</p><h2>Find a lesson</h2></div>
+          </div>
+          <input class="search" id="lessonSearch" type="search" placeholder="Search lessons…" aria-label="Search lessons">
+          <div class="lesson-list" id="lessonList"></div>
+          <div class="lesson-pager" aria-label="Lesson pages">
+            <button class="button button-small" id="previousLessons" type="button">← Previous</button>
+            <span class="pager-label" id="lessonPageLabel">Page 1</span>
+            <button class="button button-small" id="nextLessons" type="button">Next →</button>
+          </div>
+        </section>
+
+        <section class="card" id="puzzles">
+          <div class="section-heading">
+            <div><p class="eyebrow">TACTICS TRAINING</p><h2>Daily puzzles</h2></div>
+            <span class="puzzle-icon" aria-hidden="true">♞</span>
+          </div>
+          <div class="puzzle-card" id="puzzleCard">
+            <span class="puzzle-tag" id="puzzleTag">PUZZLE 1</span>
+            <strong id="puzzleTitle">Mate in 1</strong>
+            <p class="muted" id="puzzleDescription">Find the strongest checkmate move.</p>
+            <button class="button button-green" id="startPuzzle" type="button">Start puzzle</button>
+          </div>
+          <div class="puzzle-dots" id="puzzleDots" aria-label="Puzzle progress"><span class="active"></span><span></span></div>
+          <div class="puzzle-pager" aria-label="Puzzle navigation">
+            <button class="button button-small" id="previousPuzzle" type="button">← Previous</button>
+            <span class="pager-label" id="puzzlePosition">1 / 5</span>
+            <button class="button button-small" id="nextPuzzle" type="button">Next →</button>
+          </div>
+        </section>
+      </aside>
     </div>
-    <div class="heroBadge"><strong>U-200</strong>BEGINNER ZONE</div>
-  </section>
 
-  <div class="layout" id="play">
-    <section class="panel">
-      <div class="boardHead">
-        <div>
-          <h2>Practice board</h2>
-          <div class="mini">You play White · Stockfish plays Black</div>
-        </div>
-        <div class="turn" id="turn">YOUR MOVE</div>
-      </div>
-
-      <div class="boardArea">
-        <div class="boardColumn">
-          <div class="boardFrame">
-            <div class="evaluationBar" aria-label="Position evaluation">
-              <span id="evalFill"></span>
-            </div>
-            <div class="board" id="board"></div>
-          </div>
-          <div class="movebox">
-            <strong id="status">Your move. Try controlling the centre!</strong>
-            <div class="moveList" id="moves">No moves yet</div>
-          </div>
-          <section class="enginePanel" aria-live="polite">
-            <div class="enginePanelHead">
-              <h3>Stockfish study</h3>
-              <span id="engineScore">Eval: --</span>
-            </div>
-            <p class="mini" id="engineStatus">Loading Stockfish…</p>
-            <p id="engineLine">Play a move, ask for a hint, or analyze this position.</p>
-            <div class="engineActions">
-              <button class="btn primary" id="startAnalysis" type="button">Analyze position</button>
-              <button class="btn" id="stopAnalysis" type="button" disabled>Stop analysis</button>
-            </div>
-          </section>
-        </div>
-
-        <div class="boardTools">
-          <button class="btn primary" id="newGame">↻ New game</button>
-          <button class="btn" id="undo">↶ Undo</button>
-          <button class="btn" id="hint">💡 Hint</button>
-          <button class="btn" id="flip">⇅ Flip board</button>
-          <button class="btn" id="soundToggle" type="button" aria-pressed="true">🔊 Sound effects: on</button>
-          <label class="mini" for="engineSkill">Stockfish strength <span id="skillValue">Beginner</span></label>
-          <input id="engineSkill" type="range" min="0" max="5" value="0">
-          <div class="mini" id="coachTip">
-            Coach tip: Develop your knights and bishops!
-          </div>
-          <div class="mini">Local Stockfish 16 · no chatbot</div>
-        </div>
-      </div>
-    </section>
-
-    <aside class="sidecol">
-      <section class="panel" id="coaches">
-        <h2>🎓 Choose your coach</h2>
-        <input class="search" id="coachSearch" placeholder="Search coaches...">
-
-        <div class="coachStage" id="coachStage">
-          <img class="coachPortrait levy" id="coachPortrait" src="assets/levy-rozman.jpg" alt="Photo of Levy Rozman">
-          <div class="coachSpeech">
-            <strong id="coachName">Levy-style</strong>
-            <p id="coachMessage">Welcome! I keep chess simple. Find my tip in the board panel.</p>
-            <button class="btn" id="speakCoach" type="button">🔊 Hear narrated tip</button>
-          </div>
-        </div>
-
-        <div id="coachList">
-          <div class="coach" data-search="magnus carlsen positional endgame">
-            <img class="avatar portraitTiny magnus" src="assets/magnus-carlsen.jpg" alt="Photo of Magnus Carlsen">
-            <div><b>Magnus-style</b><p>Positional play & endgames</p></div>
-            <button class="btn coachPick" data-coach="magnus">Select</button>
-          </div>
-
-          <div class="coach" data-search="hikaru nakamura tactics speed">
-            <img class="avatar portraitTiny hikaru" src="assets/hikaru-nakamura.jpg" alt="Photo of Hikaru Nakamura">
-            <div><b>Hikaru-style</b><p>Quick tactics & patterns</p></div>
-            <button class="btn coachPick" data-coach="hikaru">Select</button>
-          </div>
-
-          <div class="coach" data-search="levy rozman gotham chess beginner">
-            <img class="avatar portraitTiny levy" src="assets/levy-rozman.jpg" alt="Photo of Levy Rozman">
-            <div><b>Levy-style</b><p>Friendly beginner explanations</p></div>
-            <button class="btn coachPick" data-coach="levy">Select</button>
-          </div>
-        </div>
-        <p class="mini">Unofficial coach-inspired tips. Narration uses your device's standard synthetic voice, not the coaches' real voices. Photos are used under their listed licenses; no endorsement is implied.</p>
-        <details class="photoCredits">
-          <summary>Photo credits & licenses</summary>
-          <p><a href="https://commons.wikimedia.org/wiki/File:Magnus_Carlsen_in_2025.jpg" target="_blank" rel="noreferrer">Magnus Carlsen photo</a> by Miroslav.vajdic, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
-          <p><a href="https://commons.wikimedia.org/wiki/File:Hikaru_Nakamura_(2016)_crop.jpg" target="_blank" rel="noreferrer">Hikaru Nakamura photo</a> by Andreas Kontokanis, cropped by DS28, <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noreferrer">CC BY-SA 2.0</a>.</p>
-          <p><a href="https://commons.wikimedia.org/wiki/File:Levy_Rozman_portrait_2023.jpg" target="_blank" rel="noreferrer">Levy Rozman photo</a> by Σ, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.</p>
-        </details>
+    <div class="lower-grid">
+      <section class="card daily-card" id="dailyLesson">
+        <p class="eyebrow">A SMALL STEP EVERY DAY</p>
+        <h2>Today’s lesson <span id="lessonCount">1/1</span></h2>
+        <div class="progress"><span></span></div>
+        <strong id="dailyTitle">Checkmate basics</strong>
+        <p class="muted" id="dailyDescription">Learn to finish the game: checkmate means the king has no safe escape.</p>
+        <button class="button button-green" id="startDailyLesson" type="button">Start checkmate lesson</button>
       </section>
 
-      <section class="panel" id="learn">
-        <h2>🔎 Find a lesson</h2>
-        <input class="search" id="lessonSearch" placeholder="Search lessons...">
-        <div id="lessonList"></div>
+      <section class="card regan-card" id="reganReview">
+        <p class="eyebrow">GAME REVIEW</p>
+        <h2>Move-quality review</h2>
+        <p class="muted">Review your moves against Stockfish and see average centipawn loss.</p>
+        <div class="regan-note">
+          This is an educational engine-based approximation inspired by performance analysis. It is not Kenneth Regan’s published model and does not detect cheating.
+        </div>
+        <div class="button-row">
+          <button class="button button-green" id="reviewGame" type="button">Review my moves</button>
+          <button class="button" id="stopReview" type="button" disabled>Stop review</button>
+        </div>
+        <p class="muted" id="reganStatus" aria-live="polite">Play a game first, then request a review.</p>
+        <p class="regan-result" id="reganSummary">No review yet.</p>
       </section>
 
-      <section class="panel" id="puzzles">
-        <h2>♞ Daily puzzles</h2>
-        <div id="puzzleCard" class="puzzleCard">
-          <span class="puzzleTag">PUZZLE 1</span>
-          <strong id="puzzleTitle">Mate in 1</strong>
-          <p id="puzzleDescription" class="mini">Find the strongest checkmate move.</p>
-          <button class="btn primary" id="startPuzzle" type="button">Start puzzle</button>
+      <section class="card blunder-card">
+        <p class="eyebrow">BEFORE YOU MOVE</p>
+        <h2>The 3-second blunder check</h2>
+        <ol>
+          <li>Is my king safe?</li>
+          <li>What is my opponent attacking?</li>
+          <li>Am I leaving something undefended?</li>
+        </ol>
+      </section>
+
+      <section class="card stats-card" id="stats">
+        <p class="eyebrow">YOUR PROGRESS</p>
+        <h2>Practice stats</h2>
+        <div class="stats-rating">
+          <strong id="playerRating">600</strong>
+          <span>estimated rating</span>
         </div>
-        <div class="puzzleDots" id="puzzleDots" aria-label="Puzzle progress">
-          <span class="active"></span>
-          <span></span>
+        <div class="stats-grid">
+          <div><strong id="totalGames">0</strong><span>games played</span></div>
+          <div><strong id="ratedGames">0</strong><span>rated games</span></div>
+          <div><strong id="ratingRecord">0 / 0 / 0</strong><span>wins / draws / losses</span></div>
+        </div>
+        <div class="rating-chance">
+          <strong id="ratingChance">50%</strong>
+          <span>estimated chance to gain points next game</span>
+        </div>
+        <p class="muted small-note" id="ratingEstimateNote">A rough win/loss estimate against the selected bot level; not an official Elo rating.</p>
+        <p class="small-note" id="lastRatingResult" aria-live="polite">Finish a rated game to update your estimate.</p>
+      </section>
+
+      <section class="card chat-card" id="community">
+        <div class="section-heading">
+          <div><p class="eyebrow">COMMUNITY</p><h2>Live chat</h2></div>
+          <span class="chat-presence" id="chatPresence">Offline</span>
+        </div>
+        <p class="muted small-note" id="chatStatus" aria-live="polite">Sign in to join the live chat.</p>
+        <div id="chatAuthForm" class="chat-auth-form">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
+          <div class="button-row">
+            <button class="button button-green" id="login" type="button" disabled>Log in</button>
+            <button class="button" id="signup" type="button" disabled>Sign up</button>
+            <button class="button" id="google" type="button" disabled>Continue with Google</button>
+          </div>
+          <p id="error" class="auth-error" aria-live="polite"></p>
+        </div>
+        <div id="chatRoom" hidden>
+          <div class="chat-account">
+            <span>Signed in as <strong id="chatAccountName"></strong></span>
+            <button class="button button-small" id="chatLogout" type="button">Sign out</button>
+          </div>
+          <ol class="chat-messages" id="chatMessages" aria-live="polite" aria-label="Live chat messages"></ol>
+          <form id="chatSendForm" class="chat-send-form">
+            <label class="visually-hidden" for="chatMessage">Write a chat message</label>
+            <input id="chatMessage" name="message" maxlength="280" placeholder="Say something kind…" autocomplete="off" required>
+            <button class="button button-green" id="chatSend" type="submit">Send</button>
+          </form>
+          <p class="muted small-note">Messages are public. Swearing triggers a permanent ban for the account.</p>
         </div>
       </section>
-    </aside>
-  </div>
+    </div>
+  </main>
 
-  <div class="bottomGrid">
-    <section class="panel" id="dailyLesson">
-      <h3>📅 Today's lesson <span id="lessonCount">1/1</span></h3>
-      <div class="progress"><span></span></div>
-      <strong id="dailyTitle">Checkmate basics</strong>
-      <p id="dailyDescription">Learn to finish the game: checkmate means the king has no safe escape.</p>
-      <button class="btn primary" id="startDailyLesson" type="button">Start checkmate lesson</button>
-    </section>
-
-    <section class="panel">
-      <h3>🧠 The 3-second blunder check</h3>
-      <p>1. Is my king safe?</p>
-      <p>2. Can my opponent capture my piece?</p>
-      <p>3. Am I leaving something undefended?</p>
-    </section>
-  </div>
-</main>
-
-<footer>
-  NBA HUB Chess Academy · Powered by Stockfish 16 ·
-  <a href="https://nba-hub.xyz.lk/">Visit NBA HUB</a>
-  <span class="licenseLink">· <a href="engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="engine/Readme.md" target="_blank" rel="noreferrer">Stockfish.js source notice</a></span>
-</footer>
-
-<script src="script.js"></script>
+  <footer class="footer">
+    <span>NBA HUB Chess Academy · Powered by Stockfish 16</span>
+    <span><a href="https://nba-hub.xyz.lk/" target="_blank" rel="noreferrer">Visit NBA HUB</a> · <a href="engine/Copying.txt" target="_blank" rel="noreferrer">Stockfish GPLv3</a> · <a href="engine/Readme.md" target="_blank" rel="noreferrer">Stockfish.js source notice</a></span>
+  </footer>
+  <script src="script.js?v=20261216-9"></script>
+  <script src="chat.js?v=20261216-9"></script>
+  <script type="module" src="firebase-auth.js?v=20261216-9"></script>
 </body>
 </html>
