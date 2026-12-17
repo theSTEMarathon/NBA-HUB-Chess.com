@@ -1,15 +1,14 @@
 // Sign up, sign in and usernames, using Firebase directly from the browser.
-import { firebaseConfig } from './firebase-config.js';
+import { isConfigured, startFirebase } from './firebase-start.js';
 import { hasBlockedWord } from './word-filter.js';
 
-const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const $ = id => document.getElementById(id);
 const dialog = $('authDialog');
 const listeners = new Set();
 
 // account.status is one of:
 // unconfigured, loading, unavailable, signedOut, needsName, needsVerification, ready
-let account = { status: 'loading', user: null, name: '' };
+let account = { status: 'loading', user: null, name: '', isAdmin: false };
 let fb = null;
 let auth = null;
 let db = null;
@@ -24,7 +23,7 @@ export function onAccount(callback) {
 }
 
 function setAccount(next) {
-  account = { user: null, name: '', ...next };
+  account = { user: null, name: '', isAdmin: false, ...next };
   renderAccountButton();
   listeners.forEach(callback => callback(account));
 }
@@ -146,18 +145,22 @@ async function refreshAccount(user) {
     setAccount({ status: 'signedOut' });
     return;
   }
-  const profile = await fb.get(fb.ref(db, 'users/' + user.uid));
+  const [profile, admin] = await Promise.all([
+    fb.get(fb.ref(db, 'users/' + user.uid)),
+    fb.get(fb.ref(db, 'admins/' + user.uid))
+  ]);
   if (auth.currentUser !== user) return;
   const name = profile.exists() ? profile.val().name : '';
   if (!name) setAccount({ status: 'needsName', user });
   else if (!user.emailVerified) setAccount({ status: 'needsVerification', user, name });
-  else setAccount({ status: 'ready', user, name });
+  else setAccount({ status: 'ready', user, name, isAdmin: admin.val() === true });
 }
 
 function continueAfterSignIn() {
   if (account.status === 'ready') {
     dialog.close();
-    document.dispatchEvent(new CustomEvent('chat:open'));
+    // Someone who signed in to play a friend goes back to the board, not the chat.
+    if ($('play').dataset.opponent !== 'friend') document.dispatchEvent(new CustomEvent('chat:open'));
   } else if (account.status !== 'signedOut') {
     openAccount();
   }
@@ -230,6 +233,7 @@ function renderAccountButton() {
   const labels = { needsName: 'Finish sign-up', needsVerification: 'Verify email', ready: account.name };
   button.textContent = labels[account.status] || 'Sign in';
   button.dataset.signedIn = String(account.status === 'ready');
+  $('adminLink').hidden = !account.isAdmin;
 }
 
 $('accountButton').addEventListener('click', () => openAccount('signin'));
@@ -259,20 +263,12 @@ dialog.addEventListener('click', event => {
 
 async function start() {
   renderAccountButton();
-  if (Object.values(firebaseConfig).some(value => !value || value.includes('PASTE_'))) {
+  if (!isConfigured) {
     setAccount({ status: 'unconfigured' });
     return;
   }
   try {
-    const [app, authSdk, dbSdk] = await Promise.all([
-      import(SDK + 'firebase-app.js'),
-      import(SDK + 'firebase-auth.js'),
-      import(SDK + 'firebase-database.js')
-    ]);
-    fb = { ...app, ...authSdk, ...dbSdk };
-    const firebaseApp = fb.initializeApp(firebaseConfig);
-    auth = fb.getAuth(firebaseApp);
-    db = fb.getDatabase(firebaseApp);
+    ({ fb, auth, db } = await startFirebase());
   } catch (error) {
     console.error('Firebase could not start:', error);
     setAccount({ status: 'unavailable' });

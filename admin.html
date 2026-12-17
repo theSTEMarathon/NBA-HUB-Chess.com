@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06192b">
+  <meta name="robots" content="noindex">
+  <title>Admin, NBA HUB Chess Academy</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=20261217-3">
+  <link rel="stylesheet" href="admin.css?v=20261217-3">
+  <script src="chess.min.js"></script>
+</head>
+<body>
+  <header class="admin-bar">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path class="brand-body" d="M16 13c3 0 4 4 4.5 8 .4 3 3.5 4 3.5 6.5V29H8v-1.5C8 25 11.1 24 11.5 21c.5-4 1.5-8 4.5-8z"/><circle class="brand-ball" cx="16" cy="9.5" r="7"/><path class="brand-seam" d="M9 9.5h14M16 2.5v14M11.2 4.5c2.6 3 2.6 7 0 10M20.8 4.5c-2.6 3-2.6 7 0 10"/></svg>
+      <span>NBA HUB Chess</span>
+    </a>
+    <span id="adminName"></span>
+    <a class="button" href="index.html">Back to the site</a>
+  </header>
+
+  <main class="admin-gate" id="gate">
+    <h1>Admin</h1>
+    <p id="gateText">Loading…</p>
+    <div id="gateUid" hidden>
+      <p>To make this account an admin, open your Realtime Database in the Firebase console. In the Data tab, add <code>admins</code>, then add this ID under it with the value <code>true</code>:</p>
+      <div class="uid-row"><code id="uid"></code><button class="button" id="copyUid" type="button">Copy ID</button></div>
+      <p class="note">This page opens by itself as soon as the account is added.</p>
+    </div>
+    <a class="button button-primary" id="gateLink" href="index.html" hidden>Go to the site to sign in</a>
+  </main>
+
+  <main class="admin" id="dashboard" hidden>
+    <h1>Admin</h1>
+    <p class="admin-message" id="message" role="status"></p>
+
+    <section class="stat-board" aria-label="Right now">
+      <div class="stat"><strong id="statOnline">0</strong><span>online now</span></div>
+      <div class="stat"><strong id="statLive">0</strong><span>live games</span></div>
+      <div class="stat"><strong id="statPlayers">0</strong><span>players signed up</span></div>
+      <div class="stat"><strong id="statMessages">0</strong><span>messages today</span></div>
+      <div class="stat"><strong id="statBans">0</strong><span>banned from chat</span></div>
+    </section>
+
+    <div class="admin-columns">
+      <section aria-labelledby="players-title">
+        <div class="admin-heading">
+          <h2 id="players-title">Players</h2>
+          <input id="playerSearch" type="search" placeholder="Search by username" aria-label="Search by username">
+          <select id="playerFilter" aria-label="Which players to show">
+            <option value="all">Everyone</option>
+            <option value="online">Online</option>
+            <option value="banned">Banned</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Username</th><th scope="col">Joined</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody id="players"></tbody>
+          </table>
+        </div>
+        <p class="admin-empty" id="playersEmpty" hidden></p>
+        <button class="button button-small" id="morePlayers" type="button" hidden>Show more</button>
+      </section>
+
+      <section aria-labelledby="chat-title">
+        <div class="admin-heading">
+          <h2 id="chat-title">Chat</h2>
+          <button class="button" id="pauseChat" type="button" aria-pressed="false">Pause chat</button>
+          <button class="button button-danger" id="clearChat" type="button">Clear chat</button>
+        </div>
+        <p class="chat-paused" id="pausedNote" hidden>Chat is paused. Players can read it, but only admins can post.</p>
+        <ol class="admin-messages" id="messages" aria-label="Latest messages, newest first"></ol>
+        <p class="admin-empty" id="messagesEmpty" hidden>No messages yet.</p>
+      </section>
+    </div>
+
+    <section aria-labelledby="games-title">
+      <div class="admin-heading">
+        <h2 id="games-title">Games</h2>
+        <p class="note">The 50 newest games between friends.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">White</th><th scope="col">Black</th><th scope="col">Clock</th><th scope="col">Moves</th><th scope="col">Created</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody id="games"></tbody>
+        </table>
+      </div>
+      <p class="admin-empty" id="gamesEmpty" hidden>No games yet.</p>
+    </section>
+  </main>
+
+  <dialog class="auth-dialog" id="confirm" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <form method="dialog" id="confirmForm">
+      <div id="banFields">
+        <div class="field">
+          <label for="banReason">Reason</label>
+          <input id="banReason" maxlength="80" autocomplete="off">
+          <small>The player sees this.</small>
+        </div>
+        <label class="rating-toggle"><input id="banMessages" type="checkbox"><span>Remove their messages too</span></label>
+      </div>
+      <div class="button-row">
+        <button class="button button-primary" id="confirmYes" value="yes"></button>
+        <button class="button" value="no" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="admin.js?v=20261217-3"></script>
+</body>
+</html>

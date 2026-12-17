@@ -9,7 +9,8 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preload" href="font-display.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="font-body.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261216-10">
+  <link rel="stylesheet" href="style.css?v=20261217-3">
+  <link rel="stylesheet" href="reel.css?v=20261217-3">
   <script src="chess.min.js"></script>
 </head>
 <body>
@@ -26,10 +27,13 @@
     <button class="menu-button" id="menuButton" type="button" aria-expanded="false" aria-controls="mainNav">Menu</button>
     <nav class="main-nav" id="mainNav" aria-label="Main navigation">
       <a href="#play">Play</a>
+      <a href="#friends">Friends</a>
       <a href="#learn">Lessons</a>
       <a href="#puzzles">Puzzles</a>
       <a href="#coaches">Coaches</a>
+      <a href="#highlights">Highlights</a>
       <a href="#stats">Progress</a>
+      <a href="admin.html" id="adminLink" hidden>Admin</a>
     </nav>
     <div class="topbar-actions">
       <button class="button" id="chatToggle" type="button" aria-expanded="false" aria-controls="chatPanel">Chat <span class="unread" id="chatUnread" hidden>0</span></button>
@@ -38,35 +42,102 @@
   </header>
 
   <main id="top">
-    <section class="hero" data-parallax="top">
-      <img class="layer layer-lights" data-depth=".42" data-sway="-4" src="hero-lights.webp" alt="">
-      <img class="layer" data-depth=".12" data-sway="3" src="hero-floor.webp" alt="">
-      <img class="layer" data-depth=".18" data-sway="-5" src="hero-back.webp" alt="">
-      <img class="layer" data-depth=".15" data-sway="5" src="hero-mid.webp" alt="">
-      <img class="layer" data-depth=".12" data-sway="11" src="hero-front.webp" alt="A wooden chess pawn with a basketball for a head, standing on a court" fetchpriority="high">
-      <div class="hero-shade"></div>
-      <div class="hero-copy" data-depth=".34" data-fade>
-        <h1>Make your next move count.</h1>
-        <p>Play Stockfish, train with short lessons and puzzles, and talk chess with other players live.</p>
-        <div class="button-row">
-          <a class="button button-primary button-large" href="#play">Play now</a>
-          <button class="button button-large" type="button" data-open-chat>Open live chat</button>
+    <div class="hero-track" data-parallax="track">
+      <section class="hero">
+        <img class="layer layer-lights" data-depth=".42" data-zoom=".03" data-sway="-4" src="hero-lights.webp" alt="">
+        <img class="layer" data-depth=".12" data-zoom=".2" data-sway="3" src="hero-floor.webp" alt="">
+        <img class="layer" data-depth=".18" data-zoom=".1" data-sway="-5" src="hero-back.webp" alt="">
+        <img class="layer" data-depth=".15" data-zoom=".22" data-sway="5" src="hero-mid.webp" alt="">
+        <img class="layer" data-depth=".12" data-zoom=".4" data-sway="11" src="hero-front.webp" alt="A wooden chess pawn with a basketball for a head, standing on a court" fetchpriority="high">
+        <div class="hero-shade"></div>
+        <div class="hero-copy" data-rise="-90" data-fade="1.5">
+          <h1>Make your next move count.</h1>
+          <p>Play Stockfish or a friend, train with short lessons and puzzles, and talk chess with other players live.</p>
+          <div class="button-row">
+            <a class="button button-primary button-large" href="#play">Play now</a>
+            <button class="button button-large" type="button" data-pick-opponent="friend" data-go>Play a friend</button>
+          </div>
         </div>
-      </div>
-      <img class="layer layer-near" data-depth="-.28" data-sway="26" src="hero-near.webp" alt="">
-    </section>
+        <img class="layer layer-near" data-zoom="1.1" data-rise="160" data-sway="26" src="hero-near.webp" alt="">
+      </section>
+    </div>
 
     <section class="section play-card" id="play" aria-labelledby="board-title">
       <div class="play-layout">
         <div class="section-heading play-intro">
           <h2 id="board-title">Play Stockfish</h2>
-          <p>You have the white pieces. Pick a strength and start.</p>
+          <p id="playIntro">You have the white pieces. Pick a strength and start.</p>
+          <div class="opponents" role="group" aria-label="Who do you want to play?">
+            <button type="button" data-pick-opponent="stockfish" aria-pressed="true">Stockfish</button>
+            <button type="button" data-pick-opponent="friend" aria-pressed="false">A friend online</button>
+            <button type="button" data-pick-opponent="local" aria-pressed="false">Two on this screen</button>
+          </div>
         </div>
+
+        <section class="friend-panel" id="friendPanel" aria-label="Game with a friend">
+          <div id="friendGate" hidden>
+            <p id="friendGateText">Loading…</p>
+            <button class="button button-primary" id="friendGateButton" type="button" hidden>Sign in</button>
+          </div>
+
+          <div id="friendSetup" hidden>
+            <button class="button button-primary" id="returnGame" type="button" hidden>Return to game</button>
+            <form id="createForm">
+              <fieldset class="segments segments-3">
+                <legend>You play</legend>
+                <label><input type="radio" name="side" value="random" checked><span>Random</span></label>
+                <label><input type="radio" name="side" value="w"><span>White</span></label>
+                <label><input type="radio" name="side" value="b"><span>Black</span></label>
+              </fieldset>
+              <fieldset class="segments segments-2">
+                <legend>Time for each player</legend>
+                <label><input type="radio" name="clock" value="0+0"><span>No clock</span></label>
+                <label><input type="radio" name="clock" value="5+3"><span>5 min + 3 sec</span></label>
+                <label><input type="radio" name="clock" value="10+0" checked><span>10 min</span></label>
+                <label><input type="radio" name="clock" value="15+10"><span>15 min + 10 sec</span></label>
+              </fieldset>
+              <button class="button button-primary" type="submit">Create game</button>
+            </form>
+            <form id="joinForm">
+              <label for="joinCode">Have a code or link?</label>
+              <div class="join-row">
+                <input id="joinCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BK7M2R">
+                <button class="button" type="submit">Join</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="friendWaiting" hidden>
+            <p>Waiting for your friend to join.</p>
+            <strong class="game-code" id="waitingCode"></strong>
+            <p class="note" id="waitingDetails"></p>
+            <button class="button button-primary" id="copyLink" type="button">Copy invite link</button>
+            <button class="button" id="shareLink" type="button" hidden>Share link</button>
+            <button class="button" id="inviteChat" type="button">Invite someone in chat</button>
+            <button class="button button-danger" id="cancelGame" type="button">Cancel game</button>
+          </div>
+
+          <div id="localSetup" hidden>
+            <label class="rating-toggle"><input id="turnBoard" type="checkbox"><span>Turn the board after each move</span></label>
+            <button class="button button-primary" id="startLocal" type="button">Start game</button>
+          </div>
+
+          <div id="friendActions" hidden>
+            <p id="friendActionsText"></p>
+            <button class="button button-primary" id="rematchButton" type="button" hidden>Rematch</button>
+            <button class="button" id="drawButton" type="button">Offer draw</button>
+            <button class="button" id="leaveGame" type="button">Leave game</button>
+          </div>
+
+          <p class="friend-message" id="friendMessage" aria-live="polite"></p>
+        </section>
         <div class="board-column">
+          <div class="player" id="playerTop" hidden><strong></strong><time></time></div>
           <div class="board-frame">
             <div class="evaluation-bar" aria-label="Position evaluation"><span id="evalFill"></span></div>
             <div class="board" id="board" role="group" aria-label="Chess board"></div>
           </div>
+          <div class="player" id="playerBottom" hidden><strong></strong><time></time></div>
           <div class="board-actions">
             <button class="button" id="undo" type="button" disabled>Undo</button>
             <button class="button" id="hint" type="button">Hint</button>
@@ -95,6 +166,7 @@
             <strong id="status" aria-live="polite">Try controlling the centre!</strong>
             <div class="move-list" id="moves">No moves yet</div>
           </div>
+          <div class="stockfish-only">
           <button class="button button-primary button-large" id="newGame" type="button">New game</button>
           <div>
             <div class="strength-label">Stockfish strength <span id="skillValue">Beginner</span></div>
@@ -116,6 +188,7 @@
             <p class="note" id="ratingModeStatus">Rated games hide Stockfish hints and analysis.</p>
           </div>
           <p class="coach-tip" id="coachTip">Coach tip: Develop your knights and bishops!</p>
+          </div>
         </aside>
       </div>
     </section>
@@ -132,7 +205,8 @@
       </div>
     </section>
 
-    <section class="section train" aria-label="Training">
+    <section class="section train" aria-label="Training" data-parallax="center">
+      <img class="drift drift-rook" data-depth="-.22" src="deep-rook.webp" alt="" loading="lazy">
       <div class="train-lessons" id="learn">
         <div class="section-heading">
           <h2>Lessons</h2>
@@ -173,6 +247,21 @@
           <p id="dailyDescription">Learn to finish the game: checkmate means the king has no safe escape.</p>
           <button class="button" id="startDailyLesson" type="button">Start checkmate lesson</button>
         </section>
+      </div>
+    </section>
+
+    <section class="versus" id="friends" data-parallax="center" aria-labelledby="friends-title">
+      <img class="layer" data-depth=".06" data-sway="3" src="versus-floor.webp" alt="" loading="lazy">
+      <img class="layer versus-ball" data-depth=".1" data-rise="-150" data-sway="7" src="versus-ball.webp" alt="" loading="lazy">
+      <img class="layer" data-depth=".06" data-slide="-190" data-sway="10" src="versus-left.webp" alt="" loading="lazy">
+      <img class="layer" data-depth=".06" data-slide="190" data-sway="10" src="versus-right.webp" alt="" loading="lazy">
+      <div class="versus-copy">
+        <h2 id="friends-title">Play a friend</h2>
+        <p>Send a link and play live, or share one screen.</p>
+      </div>
+      <div class="button-row versus-buttons">
+        <button class="button button-primary button-large" type="button" data-pick-opponent="friend" data-go>Invite a friend</button>
+        <button class="button button-large" type="button" data-pick-opponent="local" data-go>Play on this screen</button>
       </div>
     </section>
 
@@ -222,7 +311,17 @@
       </div>
     </section>
 
-    <section class="section progress-section" id="stats" aria-labelledby="stats-heading">
+    <section class="highlights" id="highlights" aria-labelledby="highlights-title">
+      <div class="highlights-copy">
+        <h2 id="highlights-title">Your highlight reel</h2>
+        <p>Your wins, your MVP piece, your favourite squares and your best checkmate, in one minute. It updates after every game.</p>
+        <button class="button button-large" type="button" data-open-reel>Watch my reel</button>
+      </div>
+      <i class="spin-ball" id="bannerBall" aria-hidden="true"></i>
+    </section>
+
+    <section class="section progress-section" id="stats" aria-labelledby="stats-heading" data-parallax="center">
+      <img class="drift drift-bishop" data-depth="-.26" src="deep-bishop.webp" alt="" loading="lazy">
       <div class="section-heading">
         <h2 id="stats-heading">Your progress</h2>
         <p>Saved in this browser.</p>
@@ -277,6 +376,7 @@
     </div>
     <div class="chat-room" id="chatRoom" hidden>
       <ol class="chat-messages" id="chatMessages" aria-live="polite" aria-label="Chat messages" tabindex="0"></ol>
+      <p class="chat-paused" id="chatPaused" hidden>An admin has paused the chat.</p>
       <p class="chat-status" id="chatStatus" aria-live="polite"></p>
       <form class="chat-send-form" id="chatSendForm">
         <label class="visually-hidden" for="chatMessage">Write a chat message</label>
@@ -320,8 +420,24 @@
     <div class="auth-links" data-for="verify name account"><button type="button" data-sign-out>Sign out</button></div>
   </dialog>
 
-  <script src="script.js?v=20261216-10"></script>
-  <script src="ui.js?v=20261216-10"></script>
-  <script type="module" src="chat.js?v=20261216-10"></script>
+  <dialog class="reel" id="reel" tabindex="-1" aria-label="Your highlight reel" data-paused="false">
+    <div class="reel-stage" id="reelStage"></div>
+    <i class="spin-ball" id="reelBall" aria-hidden="true"></i>
+    <button class="reel-zone reel-back" id="reelBack" type="button" aria-label="Previous scene"></button>
+    <button class="reel-zone reel-next" id="reelNext" type="button" aria-label="Next scene"></button>
+    <div class="reel-bars" id="reelBars" aria-hidden="true"></div>
+    <div class="reel-controls">
+      <button id="reelPause" type="button" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="icon-play" d="M8 5l11 7-11 7z"/></svg>
+      </button>
+      <button id="reelClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-close" d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="visually-hidden" id="reelSay" aria-live="polite"></p>
+  </dialog>
+
+  <script src="script.js?v=20261217-3"></script>
+  <script src="ui.js?v=20261217-3"></script>
+  <script type="module" src="multiplayer.js?v=20261217-3"></script>
+  <script type="module" src="reel.js?v=20261217-3"></script>
 </body>
 </html>

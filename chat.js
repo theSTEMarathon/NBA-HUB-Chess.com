@@ -73,6 +73,20 @@ function messageElement(key, message) {
   text.textContent = message.text;
   item.append(meta, text);
 
+  // An invite posted by multiplayer.js, such as "5 min, code BK7M2R".
+  const invite = message.text.match(/, code ([BCDFGHJKLMNPQRSTVWXZ2-9]{6})$/);
+  if (invite && message.uid !== me.uid) {
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'button button-primary button-small';
+    play.textContent = 'Join game';
+    play.addEventListener('click', () => {
+      closeChat();
+      document.dispatchEvent(new CustomEvent('game:join', { detail: invite[1] }));
+    });
+    item.append(play);
+  }
+
   if (isAdmin) {
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -109,7 +123,8 @@ function addMessage(snapshot, previousKey, startedAt) {
   }
 }
 
-async function send(text) {
+export async function sendMessage(text) {
+  if (!me) throw new Error('Join the chat first.');
   const { fb, db } = getFirebase();
   const key = fb.push(fb.ref(db, 'messages')).key;
   await fb.update(fb.ref(db), {
@@ -161,14 +176,21 @@ async function join(account) {
   $('chatRoom').hidden = false;
   setStatus('Connecting…');
 
-  const admin = await fb.get(fb.ref(db, 'admins/' + me.uid));
-  if (me !== current) return;
-  isAdmin = admin.val() === true;
+  isAdmin = account.isAdmin;
 
   stopListening.push(fb.onValue(fb.ref(db, 'bans/' + me.uid), snapshot => {
     if (!snapshot.exists()) return;
     leave();
-    showGate('This account is permanently banned from chat for swearing.');
+    showGate('This account is banned from chat. Reason: ' + snapshot.val().reason + '.');
+  }));
+
+  stopListening.push(fb.onValue(fb.ref(db, 'settings/chatPaused'), snapshot => {
+    const paused = snapshot.val() === true;
+    const locked = paused && !isAdmin;
+    $('chatMessage').disabled = locked;
+    $('chatSend').disabled = locked;
+    $('chatMessage').placeholder = locked ? 'Chat is paused' : 'Write a message';
+    $('chatPaused').hidden = !paused;
   }));
 
   stopListening.push(fb.onValue(fb.ref(db, '.info/connected'), snapshot => {
@@ -238,14 +260,14 @@ $('chatSendForm').addEventListener('submit', async event => {
       await banMyself();
       return;
     }
-    await send(text);
+    await sendMessage(text);
     input.value = '';
     setStatus('');
   } catch (error) {
     console.error('Could not send the message:', error);
     setStatus('That did not send. Wait two seconds between messages, then try again.', 'error');
   } finally {
-    $('chatSend').disabled = false;
+    $('chatSend').disabled = input.disabled;
     if (me) input.focus();
   }
 });

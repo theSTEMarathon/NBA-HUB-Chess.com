@@ -89,6 +89,8 @@ let lessonPage = 0;
 const lessonsPerPage = 4;
 let studyMode = null;
 let resignedBy = null;
+// A game between two people, or null when playing Stockfish. See chessTable below.
+let match = null;
 let currentGameTrackable = true;
 let currentGameRated = false;
 let currentGameRecorded = false;
@@ -135,16 +137,23 @@ function readTrainingGames() {
   }
 }
 
-function currentEstimatedRating(records = readTrainingGames()) {
+// The rating after each rated game, oldest first, beginning with the starting rating.
+function ratingHistory(records = readTrainingGames()) {
   let rating = startingRating;
+  const history = [{ rating, at: null }];
   records.forEach(record => {
     if (!record.rated) return;
     const opponentRating = Number(record.opponentRating) || botRatings[0];
     const expected = 1 / (1 + Math.pow(10, (opponentRating - rating) / 400));
     const score = record.result === 'win' ? 1 : record.result === 'draw' ? .5 : 0;
     rating = Math.max(100, Math.round(rating + 32 * (score - expected)));
+    history.push({ rating, at: record.completedAt });
   });
-  return rating;
+  return history;
+}
+
+function currentEstimatedRating(records = readTrainingGames()) {
+  return ratingHistory(records).pop().rating;
 }
 
 function renderTrainingStats() {
@@ -187,6 +196,8 @@ function saveTrainingGame(result) {
     rated,
     opponentRating,
     ratingDelta,
+    moves: chessTable.moves,
+    mate: game.in_checkmate(),
     completedAt: new Date().toISOString()
   });
   try {
@@ -419,7 +430,7 @@ function playSound(kind) {
 }
 
 function updateEngineControls() {
-  const ratingLock = isRatedGameActive();
+  const ratingLock = isRatedGameActive() || Boolean(match && !match.over);
   $('startAnalysis').disabled =
     !engineReady || Boolean(engineTask && engineTask.type === 'play') ||
     Boolean(queuedEngineTask) || Boolean(reganReview) || ratingLock;
@@ -432,8 +443,10 @@ function updateEngineControls() {
   $('stopReview').disabled = !reganReview;
   $('hint').disabled =
     game.game_over() || Boolean(resignedBy) || game.turn() !== 'w' ||
-    Boolean(reganReview) || ratingLock;
-  $('resign').disabled = Boolean(game.game_over() || resignedBy);
+    Boolean(reganReview) || ratingLock || Boolean(match);
+  $('resign').disabled = match
+    ? Boolean(match.over) || !match.sides.length
+    : Boolean(game.game_over() || resignedBy);
   // Strength stays open until the first move of a rated game.
   const strengthLock = ratingLock && game.history().length > 0;
   $('engineSkill').disabled = strengthLock;
@@ -551,7 +564,7 @@ function scoreAsWhiteCentipawns(score, turn) {
 }
 
 function resumeBotIfNeeded() {
-  if (game.game_over() || resignedBy || game.turn() !== 'b' ||
+  if (match || game.game_over() || resignedBy || game.turn() !== 'b' ||
       puzzleMode !== null ||
       (studyMode && studyMode.solution && !studyMode.complete) || botTimer) {
     return;
@@ -567,6 +580,7 @@ function startReganReview() {
   const history = game.history({ verbose: true });
   const replay = new Chess();
   const positions = [];
+  const reviewColor = match && match.sides.length === 1 ? match.sides[0] : 'w';
 
   history.forEach(move => {
     const before = replay.fen();
@@ -579,7 +593,7 @@ function startReganReview() {
       throw new Error('Could not replay move ' + move.san + ' for review.');
     }
 
-    if (move.color === 'w') {
+    if (move.color === reviewColor) {
       positions.push({
         before,
         after: replay.fen(),
@@ -589,7 +603,7 @@ function startReganReview() {
   });
 
   if (!positions.length) {
-    $('reganStatus').textContent = 'Play at least one move as White before requesting a review.';
+    $('reganStatus').textContent = 'Play at least one move before requesting a review.';
     $('reganSummary').textContent = 'No review yet.';
     return;
   }
@@ -604,9 +618,10 @@ function startReganReview() {
     positions,
     index: 0,
     losses: [],
-    bestScore: null
+    bestScore: null,
+    sign: reviewColor === 'w' ? 1 : -1
   };
-  $('reganSummary').textContent = 'Reviewing ' + positions.length + ' White move(s)…';
+  $('reganSummary').textContent = 'Reviewing ' + positions.length + ' of your moves…';
   updateEngineControls();
   startReganReviewSearch('best');
 }
@@ -657,7 +672,8 @@ function finishReganReviewSearch(task) {
   const playedScore = scoreAsWhiteCentipawns(task.latestScore, task.turn);
   reganReview.losses.push({
     san: current.san,
-    centipawns: Math.max(0, reganReview.bestScore - playedScore)
+    // Capped so that one missed checkmate does not swamp the average.
+    centipawns: Math.min(1000, Math.max(0, (reganReview.bestScore - playedScore) * reganReview.sign))
   });
   reganReview.index += 1;
 
@@ -714,6 +730,7 @@ function startEngineTask(task) {
 }
 
 function requestEngine(type) {
+  if (match) return;
   if (isRatedGameActive() && type !== 'play') {
     updateRatingMode();
     return;
@@ -937,6 +954,7 @@ function render() {
   const checkedColor = game.in_check() ? game.turn() : null;
   const winnerColor = checkmate
     ? game.turn() === 'w' ? 'b' : 'w'
+    : match ? match.over && match.over.winner
     : resignedBy ? resignedBy === 'w' ? 'b' : 'w' : null;
   const checkedSquare = checkedColor ? findKingSquare(checkedColor) : null;
   const winningSquare = winnerColor ? findKingSquare(winnerColor) : null;
@@ -1063,11 +1081,33 @@ function render() {
             ? 'Check for threats before you move.'
             : 'Stockfish is choosing a reply.';
 
+  if (match) {
+    renderMatchStatus(checkedColor);
+  } else if (waitingForFriend()) {
+    $('turn').textContent = 'No game yet';
+    $('status').textContent = 'Create a game, or join one with a code.';
+  }
   renderMoves();
   arrivingSquare = null;
 
   $('undo').disabled = game.history().length === 0 && !resignedBy;
   updateEngineControls();
+}
+
+// True while the friend screen is open but no game has started.
+const waitingForFriend = () => !match && $('play').dataset.opponent === 'friend';
+
+function renderMatchStatus(checkedColor) {
+  const turn = game.turn();
+  const mine = match.sides.length === 1 && match.sides[0] === turn;
+  $('turn').textContent = match.over ? 'Game over' : mine ? 'Your move' : match.names[turn] + ' to move';
+  $('status').textContent = match.over
+    ? match.over.text
+    : checkedColor
+      ? mine ? 'Check! Your king is attacked.' : match.names[turn] + ' is in check.'
+      : mine ? 'Check for threats before you move.'
+        : match.kind === 'local' ? 'Pass the screen to ' + match.names[turn] + '.'
+          : 'Waiting for ' + match.names[turn] + '.';
 }
 
 function renderMoves() {
@@ -1122,7 +1162,10 @@ function renderMoves() {
   }
 
 function tap(square) {
-  if (game.game_over() || resignedBy || game.turn() !== 'w' ||
+  if (waitingForFriend()) return;
+  const mover = match ? game.turn() : 'w';
+  if (match && (match.over || !match.sides.includes(mover))) return;
+  if (game.game_over() || resignedBy || game.turn() !== mover ||
       (studyMode && studyMode.solution && studyMode.complete)) return;
 
   const piece = game.get(square);
@@ -1216,6 +1259,11 @@ function tap(square) {
             move.captured ? 'capture' : 'move'
       );
 
+      if (match) {
+        match.onMove(move);
+        return;
+      }
+
       if (game.game_over()) {
         recordFinishedGame();
         updateRatingMode();
@@ -1231,7 +1279,7 @@ function tap(square) {
     }
   }
 
-  if (piece && piece.color === 'w') {
+  if (piece && piece.color === mover) {
     selected = square;
     legalTargets = game.moves({
       square,
@@ -1246,7 +1294,7 @@ function tap(square) {
 }
 
 function botMove() {
-  if (game.game_over() || resignedBy || game.turn() !== 'b' ||
+  if (match || game.game_over() || resignedBy || game.turn() !== 'b' ||
       puzzleMode !== null ||
       (studyMode && studyMode.solution && !studyMode.complete)) return;
   requestEngine('play');
@@ -1360,6 +1408,10 @@ $('engineSkill').addEventListener('change', event => {
 });
 
 $('resign').onclick = () => {
+  if (match) {
+    match.onResign();
+    return;
+  }
   if (game.game_over() || resignedBy) return;
   playSound('ui');
   if (botTimer) {
@@ -1384,6 +1436,7 @@ $('soundToggle').onclick = () => {
 
 $('newGame').onclick = () => {
   playSound('ui');
+  chessTable.leaveMatch();
   cancelEngineTasks();
   if (botTimer) {
     clearTimeout(botTimer);
@@ -1411,6 +1464,16 @@ $('newGame').onclick = () => {
 };
 
 $('undo').onclick = () => {
+  if (match) {
+    if (match.kind !== 'local' || !game.undo()) return;
+    playSound('ui');
+    selected = null;
+    legalTargets = [];
+    lastMove = null;
+    match.onUndo();
+    render();
+    return;
+  }
   if (game.history().length || resignedBy) {
     playSound('ui');
     removeCurrentGameRecord();
@@ -1565,6 +1628,8 @@ function startLessonStudy(lesson) {
     return;
   }
 
+  chessTable.leaveMatch();
+  game.load(setup.fen);
   cancelEngineTasks();
   if (botTimer) {
     clearTimeout(botTimer);
@@ -1689,6 +1754,7 @@ function updateDailyLesson() {
 
 function loadPuzzle(index) {
   playSound('ui');
+  chessTable.leaveMatch();
   cancelEngineTasks();
   if (botTimer) {
     clearTimeout(botTimer);
@@ -1728,6 +1794,7 @@ $('nextPuzzle').onclick = () => loadPuzzle(puzzleIndex + 1);
 
 $('startDailyLesson').onclick = () => {
   playSound('ui');
+  chessTable.leaveMatch();
   cancelEngineTasks();
   if (botTimer) {
     clearTimeout(botTimer);
@@ -1757,6 +1824,90 @@ $('startDailyLesson').onclick = () => {
   updateDailyLesson();
   $('board').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
+
+// What multiplayer.js uses to put a game between two people on the board.
+const toUci = move => move.from + move.to + (move.promotion || '');
+
+const chessTable = {
+  get match() { return match; },
+  get moves() { return game.history({ verbose: true }).map(toUci); },
+
+  // sides: colours this screen may move. names: { w, b }.
+  startMatch({ kind, sides, names, onMove, onResign, onUndo = () => {} }) {
+    match = null;
+    if (botTimer) {
+      clearTimeout(botTimer);
+      botTimer = null;
+    }
+    cancelEngineTasks();
+    puzzleMode = null;
+    studyMode = null;
+    resignedBy = null;
+    currentGameTrackable = false;
+    currentGameRated = false;
+    match = { kind, sides, names, onMove, onResign, onUndo, over: null };
+    game.reset();
+    selected = null;
+    legalTargets = [];
+    lastMove = null;
+    flipped = sides.length === 1 && sides[0] === 'b';
+    renderPuzzleCard();
+    updateRatingMode();
+    render();
+  },
+
+  // Bring the board to exactly this list of moves, animating if it is one ahead.
+  setMoves(moves) {
+    const current = chessTable.moves;
+    const oneAhead = moves.length === current.length + 1 && current.every((move, index) => move === moves[index]);
+    if (moves.length === current.length && current.every((move, index) => move === moves[index])) return;
+    selected = null;
+    legalTargets = [];
+    if (!oneAhead) game.reset();
+    let done = null;
+    (oneAhead ? moves.slice(-1) : moves).forEach(move => {
+      done = game.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] || 'q' });
+    });
+    lastMove = done ? [done.from, done.to] : null;
+    if (oneAhead && done) {
+      playSound(game.in_checkmate() ? 'mate' : game.in_check() ? 'check' : done.captured ? 'capture' : 'move');
+      animateMove(done.from, done.to);
+    }
+    render();
+  },
+
+  setOver(over) {
+    if (!match || (match.over && match.over.text) === (over && over.text)) return;
+    match.over = over;
+    selected = null;
+    legalTargets = [];
+    render();
+  },
+
+  setFlipped(value) {
+    if (flipped === value) return;
+    flipped = value;
+    render();
+  },
+
+  refresh: () => render(),
+
+  // Read by the highlight reel.
+  trainingGames: () => readTrainingGames(),
+  ratingHistory: () => ratingHistory(),
+  levelName: rating => engineSkillLabels[botRatings.indexOf(rating)] || '',
+  puzzlesSolved: () => puzzles.filter((_, index) => localStorage.getItem('nbaPuzzleSolved-' + index) === 'true').length,
+
+  // Clear the table for a puzzle, a lesson or a Stockfish game.
+  leaveMatch() {
+    if (!match) return;
+    match = null;
+    flipped = false;
+    game.reset();
+    document.dispatchEvent(new CustomEvent('match:left'));
+  }
+};
+window.chessTable = chessTable;
 
 showLessons();
 renderPuzzleCard();
