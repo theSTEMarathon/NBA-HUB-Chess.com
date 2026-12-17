@@ -1,0 +1,73 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "bans": {
+      ".read": "auth != null && auth.token.email_verified === true && (auth.token.email === 'vihanrandiramj@gmail.com' || auth.token.email === 'madusha.cmec@gmail.com')",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (auth.token.email_verified === true && (auth.token.email === 'vihanrandiramj@gmail.com' || auth.token.email === 'madusha.cmec@gmail.com')))",
+        ".write": "auth != null && ((auth.uid === $uid && !data.exists() && newData.exists()) || (auth.token.email_verified === true && (auth.token.email === 'vihanrandiramj@gmail.com' || auth.token.email === 'madusha.cmec@gmail.com')))",
+        ".validate": "newData.hasChildren(['at', 'reason'])",
+        "at": { ".validate": "newData.val() === now" },
+        "reason": { ".validate": "newData.isString() && newData.val().length <= 80" },
+        "by": { ".validate": "newData.val() === auth.uid" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "users": {
+      ".read": "auth != null && auth.token.email_verified === true && (auth.token.email === 'vihanrandiramj@gmail.com' || auth.token.email === 'madusha.cmec@gmail.com')",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['name', 'createdAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_]{3,20}$/) && newData.parent().parent().parent().child('usernames/' + newData.val().toLowerCase()).val() === auth.uid"
+        },
+        "createdAt": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "usernames": {
+      "$name": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid",
+        ".validate": "newData.parent().parent().child('users/' + auth.uid + '/name').val().toLowerCase() === $name"
+      }
+    },
+
+    "lastSent": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.val() === now && (!data.exists() || data.val() < now - 1500)"
+      }
+    },
+
+    "messages": {
+      ".read": "auth != null && !root.child('bans/' + auth.uid).exists() && query.orderByKey && query.limitToLast <= 100",
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.email_verified === true && !root.child('bans/' + auth.uid).exists() && newData.parent().parent().child('lastSent/' + auth.uid).val() === now) || (data.exists() && !newData.exists() && auth.token.email_verified === true && (auth.token.email === 'vihanrandiramj@gmail.com' || auth.token.email === 'madusha.cmec@gmail.com')))",
+        ".validate": "newData.hasChildren(['uid', 'name', 'text', 'at'])",
+        "uid": { ".validate": "newData.val() === auth.uid" },
+        "name": { ".validate": "newData.val() === root.child('users/' + auth.uid + '/name').val()" },
+        "text": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 280 && !newData.val().matches(/^(fuck|motherfuck|shit|bullshit|bitch|cunt|asshole|arsehole|bastard|wanker|slut|whore|nigger|nigga|faggot)/i) && !newData.val().matches(/[^a-z](fuck|motherfuck|shit|bullshit|bitch|cunt|asshole|arsehole|bastard|wanker|slut|whore|nigger|nigga|faggot)/i)"
+        },
+        "at": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        "$connection": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.val() === true"
+        }
+      }
+    }
+  }
+}
