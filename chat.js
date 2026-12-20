@@ -1,6 +1,7 @@
 // Live chat, stored in Firebase Realtime Database.
 import { getFirebase, onAccount, openAccount } from './firebase-auth.js';
 import { hasBlockedWord } from './word-filter.js';
+import { countHere, stayHere } from './presence.js';
 
 const HISTORY = 50;
 const MAX_LENGTH = 280;
@@ -12,7 +13,7 @@ let me = null;
 let isAdmin = false;
 let unread = 0;
 let stopListening = [];
-let connectionRef = null;
+let presence = {};
 
 /* ---------- panel ---------- */
 
@@ -146,11 +147,7 @@ async function banMyself() {
 function leave() {
   stopListening.forEach(stop => stop());
   stopListening = [];
-  if (connectionRef) {
-    const { fb } = getFirebase();
-    fb.remove(connectionRef).catch(() => {});
-    connectionRef = null;
-  }
+  presence = {};
   me = null;
   isAdmin = false;
   unread = 0;
@@ -200,13 +197,12 @@ async function join(account) {
       return;
     }
     setStatus('');
-    connectionRef = fb.push(fb.ref(db, 'presence/' + current.uid));
-    fb.onDisconnect(connectionRef).remove();
-    fb.set(connectionRef, true).catch(error => console.error('Could not show you as online:', error));
   }));
 
+  stopListening.push(stayHere(fb, db, 'presence/' + current.uid));
   stopListening.push(fb.onValue(fb.ref(db, 'presence'), snapshot => {
-    setOnline(Math.max(1, snapshot.size));
+    presence = snapshot.val() || {};
+    setOnline(Math.max(1, countHere(presence)));
   }));
 
   const recent = fb.query(fb.ref(db, 'messages'), fb.orderByKey(), fb.limitToLast(HISTORY));
@@ -282,3 +278,6 @@ document.addEventListener('chat:open', openChat);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && isOpen() && !$('authDialog').open) closeChat();
 });
+
+// People drop off the count when they stop beating, even with no new data.
+setInterval(() => { if (me) setOnline(Math.max(1, countHere(presence))); }, 10000);

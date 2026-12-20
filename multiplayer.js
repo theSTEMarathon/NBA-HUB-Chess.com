@@ -1,9 +1,9 @@
-// Games between two people: online through Firebase (a friend or a random
-// player), or sharing one screen.
+// Games between two people: a friend or a stranger online through Firebase, or two on one screen.
 import { getFirebase, onAccount, openAccount } from './firebase-auth.js';
 import { sendMessage } from './chat.js';
 import { clockName, judge, other } from './game-state.js';
 import { rememberFriendGame } from './reel-stats.js';
+import { isHere, serverNow, stayHere } from './presence.js';
 
 const $ = id => document.getElementById(id);
 const table = window.chessTable;
@@ -13,10 +13,9 @@ const LAST_GAME = 'nbaChessLastGame';
 const pageTitle = document.title;
 
 let account = { status: 'loading', user: null, name: '' };
-let opponent = 'stockfish'; // stockfish, random, friend or local
-let online = null;          // { code, data, side, stop, shown } while an online game is open
-let seek = null;            // { minutes, increment, code, stop, busy } while looking for a random player
-let serverOffset = 0;
+let opponent = 'stockfish'; // stockfish, friend, random or local
+let online = null;          // { code, data, side, stop, shown, random } while an online game is open
+let search = null;          // while looking for a random opponent; see startSearch
 let clearingTable = false;  // true while this file itself clears the board
 let needsNewGame = false;   // the Stockfish game was cleared to make room for a friend game
 let wantedCode = readCode(new URLSearchParams(location.search).get('game') || '');
@@ -67,7 +66,7 @@ const gameRef = path => {
   return fb.ref(db, 'games/' + path);
 };
 
-async function createGame(side, minutes, increment, rematchOf = '') {
+async function createGame(side, minutes, increment, rematchOf = '', { open = true } = {}) {
   const { fb } = getFirebase();
   const code = newCode();
   await fb.set(gameRef(code), {
@@ -78,10 +77,12 @@ async function createGame(side, minutes, increment, rematchOf = '') {
     players: { [side]: { uid: account.user.uid, name: account.name } }
   });
   if (rematchOf) await fb.set(gameRef(rematchOf + '/rematch'), code);
-  await openGame(code);
+  if (open) await openGame(code, { random: Boolean(online && online.random) });
+  return code;
 }
 
-async function openGame(code) {
+// random: the game came from matchmaking. Then a taken seat is an error, not a reason to watch.
+async function openGame(code, { random = false } = {}) {
   const { fb, db } = getFirebase();
   closeGame();
   const snapshot = await fb.get(gameRef(code));
@@ -93,6 +94,7 @@ async function openGame(code) {
   const uid = account.user.uid;
   const players = data.players;
   let side = ['w', 'b'].find(key => players[key] && players[key].uid === uid) || null;
+  if (random && !side && data.startedAt) throw new Error('That opponent was already playing someone else.');
   if (!side && !data.startedAt) {
     side = players.w ? 'b' : 'w';
     try {
@@ -103,12 +105,12 @@ async function openGame(code) {
     } catch (error) {
       // Someone else took the seat a moment earlier, so watch instead.
       const again = await fb.get(gameRef(code));
-      if (!again.exists() || !again.val().startedAt) throw error;
+      if (!again.exists() || !again.val().startedAt || random) throw error;
       side = null;
     }
   }
 
-  const opened = { code, side, data: null, shown: false, stop: [] };
+  const opened = { code, side, data: null, shown: false, stop: [], random };
   online = opened;
   setAddress(code);
   opened.stop.push(fb.onValue(gameRef(code), update => {
@@ -124,223 +126,7 @@ async function openGame(code) {
     console.error('Lost the game:', error);
     say('Could not load the game. Check that the latest database rules are published.');
   }));
-  opened.stop.push(fb.onValue(fb.ref(db, '.info/serverTimeOffset'), offset => { serverOffset = offset.val() || 0; }));
-  if (side) {
-    const mark = gameRef(code + '/online/' + side);
-    opened.stop.push(fb.onValue(fb.ref(db, '.info/connected'), state => {
-      if (state.val() !== true) return;
-      fb.onDisconnect(mark).remove();
-      fb.set(mark, true).catch(error => console.error('Could not show you as online:', error));
-    }));
-    opened.stop.push(() => fb.remove(mark).catch(() => {}));
-  }
-}
-
-/* ---------- playing a random player ----------
- *
- * Someone who wants a random game opens an ordinary game and lists it in
- * "lobby". Someone else who picked the same time sits down at the oldest
- * listed game, which starts it, exactly like joining a friend's code.
- *
- * Two people searching at the same moment would each open a game and miss each
- * other. To prevent that, a searcher sits down at any game listed before its
- * own, and never at a newer one. The oldest searcher just waits, so someone
- * always ends up sitting at someone else's game.
- */
-
-const lobbyRef = path => {
-  const { fb, db } = getFirebase();
-  return fb.ref(db, 'lobby' + (path ? '/' + path : ''));
-};
-
-const isOlder = (code, entry, than) => entry.at < than.at || (entry.at === than.at && code < than.code);
-
-// Codes of games where someone is waiting for the same time, oldest first.
-function waitingPlayers(entries, minutes, increment, than = null) {
-  return Object.entries(entries || {})
-    .filter(([code, entry]) => entry
-      && entry.uid !== account.user.uid
-      && entry.minutes === minutes
-      && entry.increment === increment
-      && (!than || isOlder(code, entry, than)))
-    .sort(([codeA, a], [codeB, b]) => a.at - b.at || (codeA < codeB ? -1 : 1))
-    .map(([code]) => code);
-}
-
-// Sit down at someone's waiting game. Returns false when it was taken or has gone.
-async function takeSeat(code) {
-  const { fb } = getFirebase();
-  const snapshot = await fb.get(gameRef(code));
-  const data = snapshot.exists() ? snapshot.val() : null;
-  if (!data || data.startedAt) {
-    fb.remove(lobbyRef(code)).catch(() => {}); // a stale listing
-    return false;
-  }
-  if (data.host === account.user.uid || (data.players.w && data.players.b)) return false;
-  const side = data.players.w ? 'b' : 'w';
-  try {
-    await fb.update(gameRef(code), {
-      ['players/' + side]: { uid: account.user.uid, name: account.name },
-      startedAt: fb.serverTimestamp()
-    });
-  } catch (error) {
-    return false; // someone else sat down a moment earlier
-  }
-  fb.remove(lobbyRef(code)).catch(() => {});
-  return true;
-}
-
-async function sitAtOneOf(codes) {
-  for (const code of codes) {
-    if (await takeSeat(code)) {
-      await openGame(code);
-      return true;
-    }
-  }
-  return false;
-}
-
-function stopWatching(search) {
-  search.stop.splice(0).forEach(stop => stop());
-}
-
-function dropSeek() {
-  if (!seek) return;
-  const done = seek;
-  seek = null;
-  stopWatching(done);
-}
-
-// Remove the listing and the game of a search that is over. Safe to repeat.
-// If someone sat down at the game in the very moment we gave up, the game can
-// no longer be deleted, so resign it. Otherwise they would wait for us forever.
-async function discard(code) {
-  if (!code) return;
-  const { fb } = getFirebase();
-  await fb.remove(lobbyRef(code)).catch(() => {});
-  try {
-    await fb.remove(gameRef(code));
-  } catch (error) {
-    const snapshot = await fb.get(gameRef(code)).catch(() => null);
-    if (snapshot && snapshot.exists() && snapshot.val().startedAt) {
-      await fb.set(gameRef(code + '/resign'), account.user.uid).catch(() => {});
-    }
-  }
-}
-
-async function findPlayer(minutes, increment) {
-  const { fb } = getFirebase();
-  const search = { minutes, increment, code: '', stop: [], busy: false };
-  seek = search;
-  try {
-    if (online && online.data && !online.data.startedAt) {
-      // An invite for a friend that nobody joined. Close it before starting a new search.
-      const unused = online.code;
-      closeGame();
-      fb.remove(gameRef(unused)).catch(() => {});
-    } else {
-      closeGame();
-    }
-    render();
-
-    const lobby = await fb.get(lobbyRef());
-    if (await sitAtOneOf(waitingPlayers(lobby.val(), minutes, increment))) {
-      if (seek === search) dropSeek();
-      return;
-    }
-    if (seek !== search) return; // stopped while looking
-    await hostSearch(search);
-  } catch (error) {
-    if (seek === search) {
-      dropSeek();
-      discard(search.code);
-    }
-    throw error;
-  }
-}
-
-// Nobody is waiting yet, so open a game and wait for someone to sit down.
-async function hostSearch(search) {
-  const { fb } = getFirebase();
-  const uid = account.user.uid;
-  const side = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? 'w' : 'b';
-  const code = newCode();
-  search.code = code;
-  await fb.set(gameRef(code), {
-    host: uid,
-    createdAt: fb.serverTimestamp(),
-    minutes: search.minutes,
-    increment: search.increment,
-    players: { [side]: { uid, name: account.name } }
-  });
-  if (seek !== search) return discard(code);
-  await fb.set(lobbyRef(code), {
-    uid,
-    name: account.name,
-    minutes: search.minutes,
-    increment: search.increment,
-    at: fb.serverTimestamp()
-  });
-  // If this browser goes away, the listing goes with it. The game itself is
-  // never removed this way, because that would also delete a game in progress.
-  fb.onDisconnect(lobbyRef(code)).remove().catch(() => {});
-  await openGame(code);
-  if (seek !== search) {
-    closeGame();
-    return discard(code);
-  }
-  search.stop.push(fb.onValue(lobbyRef(), snapshot => lobbyChanged(search, snapshot.val() || {}), error => {
-    console.error('Lost the lobby:', error);
-    say('Could not look for players. Check that the latest database rules are published.');
-  }));
-}
-
-function lobbyChanged(search, entries) {
-  if (seek !== search || search.busy || !search.code) return;
-  const mine = entries[search.code];
-  if (!mine) return; // our own listing has not arrived yet
-  const older = waitingPlayers(entries, search.minutes, search.increment, { code: search.code, at: mine.at });
-  if (!older.length) return;
-  search.busy = true;
-  moveToOlderGame(search, older).catch(error => {
-    console.error(error);
-    say('Could not match you with a player. Try again.');
-  });
-}
-
-// Someone started waiting before us. Give up our game and sit at theirs.
-async function moveToOlderGame(search, older) {
-  const { fb } = getFirebase();
-  const ours = search.code;
-  // Leave the lobby first, then stop watching our own game so deleting it
-  // does not show a "cancelled" message.
-  // (It may already be gone if someone just sat down at our game.)
-  await fb.remove(lobbyRef(ours)).catch(() => {});
-  closeGame();
-  try {
-    await fb.remove(gameRef(ours));
-  } catch (error) {
-    // Someone sat down at our game in the meantime. Play them instead.
-    await openGame(ours);
-    return;
-  }
-  stopWatching(search);
-  if (seek !== search) return; // stopped while we were moving
-  if (await sitAtOneOf(older)) {
-    if (seek === search) dropSeek();
-    return;
-  }
-  // Every older game was taken first. Start again from the top.
-  await findPlayer(search.minutes, search.increment);
-}
-
-async function cancelSearch() {
-  const cancelled = seek;
-  if (!cancelled) return;
-  dropSeek();
-  if (online && online.code === cancelled.code) closeGame();
-  render();
-  await discard(cancelled.code);
+  if (side) opened.stop.push(stayHere(fb, db, 'games/' + code + '/online/' + side));
 }
 
 function closeGame() {
@@ -364,13 +150,9 @@ function showOnline() {
     render();
     return;
   }
+  if (search) endSearch();
   if (!online.shown) {
     online.shown = true;
-    if (seek && seek.code === code) {
-      // Someone sat down at the game we were waiting in. The search is over.
-      dropSeek();
-      getFirebase().fb.remove(lobbyRef(code)).catch(() => {});
-    }
     localStorage.setItem(LAST_GAME, code);
     table.startMatch({
       kind: 'online',
@@ -388,7 +170,7 @@ function showOnline() {
 // Refresh everything that depends on the time as well as on the moves.
 function tick() {
   if (!online || !online.shown) return;
-  const state = judge(online.data, Date.now() + serverOffset);
+  const state = judge(online.data, serverNow());
   online.state = state;
   table.setMoves(state.moves);
   table.setOver(state.over);
@@ -411,6 +193,10 @@ function tick() {
 setInterval(() => {
   if (online && online.shown && online.data.minutes && !online.state.over) tick();
 }, 250);
+// Without a clock, still notice when the other player goes quiet.
+setInterval(() => {
+  if (online && online.shown) tick();
+}, 5000);
 document.addEventListener('visibilitychange', tick);
 
 async function sendMove(move) {
@@ -459,6 +245,158 @@ async function attempt(task) {
   render();
 }
 
+/* ---------- playing someone random ---------- */
+
+// Everyone looking for a game has an entry at lobby/<their uid>, refreshed every
+// 20 seconds. The newer of two waiting players does the pairing: it creates a
+// game, marks itself taken, then marks the older player taken with that game's
+// code. Both marks are transactions, so a player can only be taken once. The
+// older player sees the code under its own entry and joins.
+
+const LOBBY_FRESH = 45000;
+const HOST_WAIT = 15000;
+
+const lobbyRef = path => {
+  const { fb, db } = getFirebase();
+  return fb.ref(db, 'lobby/' + path);
+};
+
+const waitingFor = (entry, minutes, increment, now) =>
+  entry && !entry.game && entry.minutes === minutes && entry.increment === increment && now - entry.seen < LOBBY_FRESH;
+
+async function startSearch(minutes, increment) {
+  const { fb, db } = getFirebase();
+  closeGame();
+  stopSearch();
+  const uid = account.user.uid;
+  const mine = lobbyRef(uid);
+  const looking = { minutes, increment, since: Date.now(), entries: {}, stop: [], busy: false, hosting: null };
+  search = looking;
+  const enter = () => fb.set(mine, { name: account.name, minutes, increment, at: fb.serverTimestamp(), seen: fb.serverTimestamp() });
+
+  looking.stop.push(fb.onValue(fb.ref(db, '.info/connected'), state => {
+    if (state.val() !== true || search !== looking) return;
+    fb.onDisconnect(mine).remove();
+    // Firebase may have removed the entry while the connection was down.
+    fb.get(mine).then(entry => (entry.exists() ? null : enter())).catch(error => console.error(error));
+  }));
+  await enter();
+  const timer = setInterval(() => {
+    fb.update(mine, { seen: fb.serverTimestamp() }).catch(error => console.error('Could not stay in the queue:', error));
+  }, 20000);
+  looking.stop.push(() => clearInterval(timer));
+  looking.stop.push(fb.onValue(lobbyRef(''), snapshot => {
+    looking.entries = snapshot.val() || {};
+    tryPairing(looking);
+    render();
+  }, error => {
+    console.error(error);
+    say('Could not look for players. Check that the latest database.rules.json is published.');
+    stopSearch();
+  }));
+  looking.stop.push(fb.onValue(lobbyRef(uid + '/game'), snapshot => {
+    looking.offered = snapshot.val();
+    if (looking.offered && looking.offered !== looking.hosting) acceptPairing(looking, looking.offered);
+  }));
+  render();
+}
+
+// Joins the game that a newer player made for us.
+async function acceptPairing(looking, code) {
+  if (looking.busy || search !== looking) return;
+  looking.busy = true;
+  const { fb } = getFirebase();
+  try {
+    const game = (await fb.get(gameRef(code))).val();
+    const host = game && (await fb.get(lobbyRef(game.host))).val();
+    // Only join if the host is still here and still holding this game.
+    if (!host || host.game !== code || serverNow() - host.seen > LOBBY_FRESH) throw new Error('The other player left.');
+    await openGame(code, { random: true });
+  } catch (error) {
+    console.info('Pairing fell through:', error.message);
+    if (search === looking) await fb.set(lobbyRef(account.user.uid + '/game'), null).catch(() => {});
+  } finally {
+    looking.busy = false;
+  }
+}
+
+async function tryPairing(looking) {
+  if (looking.busy || search !== looking || looking.hosting) return;
+  const uid = account.user.uid;
+  const me = looking.entries[uid];
+  const now = serverNow();
+  if (!me || me.game) return;
+  const older = Object.entries(looking.entries)
+    .filter(([id, entry]) => id !== uid && waitingFor(entry, looking.minutes, looking.increment, now) &&
+      (entry.at < me.at || (entry.at === me.at && id < uid)))
+    .sort(([, a], [, b]) => a.at - b.at);
+  if (!older.length) return;
+
+  looking.busy = true;
+  const { fb } = getFirebase();
+  let code = null;
+  try {
+    const side = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? 'w' : 'b';
+    code = await createGame(side, looking.minutes, looking.increment, '', { open: false });
+    looking.hosting = code;
+    const claim = path => fb.runTransaction(lobbyRef(path), current => (current ? undefined : code))
+      .then(result => result.committed, () => false);
+    if (!(await claim(uid + '/game'))) throw new Error('Someone paired with us first.');
+    for (const [id] of older) {
+      if (search !== looking) return;
+      if (await claim(id + '/game')) {
+        await openGame(code, { random: true });
+        setTimeout(() => giveUpHosting(looking, code), HOST_WAIT);
+        return;
+      }
+    }
+    await fb.set(lobbyRef(uid + '/game'), null);
+    throw new Error('Everyone was taken.');
+  } catch (error) {
+    console.info('Pairing fell through:', error.message);
+    if (code) await fb.remove(gameRef(code)).catch(() => {});
+    if (looking.hosting === code) looking.hosting = null;
+  } finally {
+    looking.busy = false;
+    // Someone may have paired with us while we were busy.
+    if (looking.offered && looking.offered !== looking.hosting) acceptPairing(looking, looking.offered);
+  }
+}
+
+// The other player never joined, so go back to looking.
+async function giveUpHosting(looking, code) {
+  if (search !== looking || looking.hosting !== code || (online && online.data && online.data.startedAt)) return;
+  const { fb } = getFirebase();
+  closeGame();
+  looking.hosting = null;
+  await fb.remove(gameRef(code)).catch(() => {});
+  await fb.set(lobbyRef(account.user.uid + '/game'), null).catch(() => {});
+  render();
+  tryPairing(looking);
+}
+
+function endSearch() {
+  const ended = search;
+  search = null;
+  if (!ended) return;
+  ended.stop.forEach(stop => stop());
+  const { fb } = getFirebase();
+  const mine = lobbyRef(account.user.uid);
+  fb.onDisconnect(mine).cancel().catch(() => {});
+  fb.remove(mine).catch(() => {});
+}
+
+function stopSearch() {
+  const stopped = search;
+  if (!stopped) return;
+  endSearch();
+  if (stopped.hosting && online && online.code === stopped.hosting && !online.shown) {
+    closeGame();
+    getFirebase().fb.remove(gameRef(stopped.hosting)).catch(() => {});
+  }
+  render();
+}
+
 /* ---------- two players, one screen ---------- */
 
 function startLocal() {
@@ -498,8 +436,8 @@ function startLocal() {
 
 const headings = {
   stockfish: ['Play Stockfish', 'You have the white pieces. Pick a strength and start.'],
-  random: ['Play a random player', 'Pick a time and we will find someone who is looking for a game.'],
   friend: ['Play a friend', 'Create a game and send the link, or type in a code.'],
+  random: ['Play someone new', 'Pick a clock. You play the next person looking for the same one.'],
   local: ['Two players', 'Share this screen and take turns.']
 };
 
@@ -525,14 +463,12 @@ function render() {
   const match = table.match;
   const friend = opponent === 'friend';
   const random = opponent === 'random';
-  const social = friend || random; // both play through Firebase
+  const needsAccount = friend || random;
   const ready = account.status === 'ready';
   const waiting = Boolean(online && online.data && !online.data.startedAt);
   const playing = Boolean(online && online.shown);
-  const searching = Boolean(seek) && !playing;
 
   card.dataset.opponent = opponent;
-  card.dataset.searching = String(searching);
   card.dataset.match = match ? (match.over ? 'over' : 'live') : 'none';
   card.dataset.matchKind = match ? match.kind : 'none';
   setText('board-title', headings[opponent][0]);
@@ -541,24 +477,20 @@ function render() {
     button.setAttribute('aria-pressed', String(button.dataset.pickOpponent === opponent));
   });
 
-  showPart('friendGate', social && !ready);
-  if (social && !ready) {
+  showPart('friendGate', needsAccount && !ready);
+  if (needsAccount && !ready) {
     const [text, button] = gates[account.status];
-    setText('friendGateText', friend && wantedCode && button
-      ? 'You have been invited to a game. ' + text
-      : random ? text.replace('your friend', 'your opponent') : text);
+    setText('friendGateText', wantedCode && button ? 'You have been invited to a game. ' + text : random ? text.replace('so your friend can see who they are playing', 'to play people online') : text);
     showPart('friendGateButton', Boolean(button));
     setText('friendGateButton', button || '');
   }
   showPart('friendSetup', friend && ready && !waiting && !playing);
-  showPart('randomSetup', random && ready && !searching && !playing);
-  showPart('randomSearching', random && ready && searching);
-  if (searching) setText('searchDetails', 'Time: ' + clockName(seek.minutes, seek.increment) + '.');
   const last = localStorage.getItem(LAST_GAME);
   showPart('returnGame', Boolean(last) && friend);
   if (last) setText('returnGame', 'Return to game ' + last);
 
-  showPart('friendWaiting', friend && waiting);
+  showPart('friendWaiting', friend && waiting && !online.random);
+  renderRandom(random && ready, playing);
   if (waiting) {
     const side = online.side;
     setText('waitingCode', online.code);
@@ -566,13 +498,13 @@ function render() {
     showPart('shareLink', typeof navigator.share === 'function');
   }
 
+  if (random && !match) {
+    setText('turn', search ? 'Looking' : 'No game yet');
+    setText('status', search ? 'The game starts as soon as someone is found.' : 'Pick a clock, then find an opponent.');
+  }
   if (friend && !match) {
     setText('turn', waiting ? 'Waiting' : 'No game yet');
     setText('status', waiting ? 'The game starts when your friend joins.' : 'Create a game, or join one with a code.');
-  }
-  if (random && !match) {
-    setText('turn', searching ? 'Searching' : 'No game yet');
-    setText('status', searching ? 'The game starts as soon as someone joins.' : 'Pick a time, then find a player.');
   }
 
   showPart('localSetup', opponent === 'local');
@@ -587,13 +519,50 @@ function render() {
     renderPlayer('playerTop', black ? 'w' : 'b', match);
   }
   if (playing) renderActions();
+  peekLobby(random && ready && !search && !playing);
+}
+
+function renderRandom(show, playing) {
+  showPart('randomSetup', show && !search && !playing);
+  showPart('randomSearching', show && Boolean(search) && !playing);
+  if (!show) return;
+  const now = serverNow();
+  const entries = search ? search.entries : lobbyCache;
+  document.querySelectorAll('input[name="randomClock"]').forEach(input => {
+    const [minutes, increment] = input.value.split('+').map(Number);
+    const count = Object.entries(entries).filter(([id, entry]) =>
+      id !== account.user.uid && waitingFor(entry, minutes, increment, now)).length;
+    const label = input.closest('label').querySelector('small');
+    const text = count ? count + ' waiting' : 'Nobody waiting';
+    if (label.textContent !== text) label.textContent = text;
+  });
+  if (search) {
+    const seconds = Math.floor((Date.now() - search.since) / 1000);
+    setText('lookingTime', Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
+    setText('lookingDetails', clockName(search.minutes, search.increment) + '. ' + (search.hosting
+      ? 'Found someone. Starting the game…'
+      : 'Keep this page open. You play the next person who looks.'));
+  }
+}
+
+// Queue counts are shown before you start looking too.
+let lobbyCache = {};
+let stopLobbyPeek = null;
+function peekLobby(on) {
+  if (on && !stopLobbyPeek && account.status === 'ready') {
+    const { fb } = getFirebase();
+    stopLobbyPeek = fb.onValue(lobbyRef(''), snapshot => { lobbyCache = snapshot.val() || {}; render(); }, () => {});
+  } else if (!on && stopLobbyPeek) {
+    stopLobbyPeek();
+    stopLobbyPeek = null;
+  }
 }
 
 function renderPlayer(id, side, match) {
   const strip = $(id);
   const state = match.kind === 'online' && online ? online.state : null;
   const data = state ? online.data : null;
-  const here = !data || Boolean(data.online && data.online[side]);
+  const here = !data || isHere((data.online || {})[side]);
   strip.dataset.side = side;
   strip.dataset.here = String(here);
   const turn = state ? state.turn : table.moves.length % 2 ? 'b' : 'w';
@@ -617,6 +586,7 @@ function renderActions() {
   $('drawButton').disabled = state.moves.length === 0 || state.offer === side;
   setText('drawButton', theirOffer ? 'Accept draw' : state.offer === side ? 'Draw offered' : 'Offer draw');
   showPart('rematchButton', Boolean(side && state.over));
+  showPart('newOpponent', Boolean(online.random && side && state.over));
   setText('rematchButton', data.rematch ? 'Join the rematch' : 'Rematch');
   const them = side && data.players[other[side]].name;
   setText('friendActionsText', !side
@@ -631,7 +601,8 @@ function renderActions() {
 
 function pickOpponent(next) {
   if (next === opponent) return;
-  if (seek) cancelSearch(); // leaving the screen stops the search
+  if (opponent === 'random') stopSearch();
+  if (online && !online.shown && next !== 'friend') closeGame();
   opponent = next;
   say('');
   if (next === 'stockfish' && (table.match || needsNewGame)) $('newGame').click();
@@ -649,7 +620,6 @@ async function joinWanted() {
 }
 
 function join(code) {
-  if (seek) cancelSearch();
   wantedCode = code;
   opponent = 'friend';
   if (table.match && table.match.kind === 'local') table.leaveMatch();
@@ -675,12 +645,6 @@ $('createForm').addEventListener('submit', event => {
   const [minutes, increment] = choice('clock').split('+').map(Number);
   attempt(() => createGame(side, minutes, increment));
 });
-$('randomForm').addEventListener('submit', event => {
-  event.preventDefault();
-  const [minutes, increment] = choice('randomClock').split('+').map(Number);
-  attempt(() => findPlayer(minutes, increment));
-});
-$('cancelSearch').addEventListener('click', () => attempt(cancelSearch));
 $('joinForm').addEventListener('submit', event => {
   event.preventDefault();
   const code = readCode($('joinCode').value);
@@ -723,6 +687,17 @@ $('rematchButton').addEventListener('click', () => attempt(async () => {
   else await createGame(other[side], data.minutes, data.increment, code);
 }));
 $('leaveGame').addEventListener('click', () => closeGame());
+$('findGame').addEventListener('click', () => {
+  const [minutes, increment] = choice('randomClock').split('+').map(Number);
+  attempt(() => startSearch(minutes, increment));
+});
+$('stopLooking').addEventListener('click', () => stopSearch());
+$('newOpponent').addEventListener('click', () => {
+  const { minutes, increment } = online.data;
+  attempt(() => startSearch(minutes, increment));
+});
+// Keep the waiting time and the queue counts current.
+setInterval(() => { if (opponent === 'random') render(); }, 1000);
 $('startLocal').addEventListener('click', startLocal);
 $('flip').addEventListener('click', render);
 
@@ -730,6 +705,7 @@ $('flip').addEventListener('click', render);
 document.addEventListener('match:left', () => {
   needsNewGame = true;
   if (clearingTable) return;
+  stopSearch();
   resetResign();
   if (online && online.shown) {
     online.shown = false;
@@ -741,8 +717,8 @@ document.addEventListener('match:left', () => {
 });
 document.addEventListener('click', event => {
   if (event.target.closest('#newGame')) needsNewGame = false;
+  if (event.target.closest('#newGame, #startPuzzle, #previousPuzzle, #nextPuzzle, #startDailyLesson, #quickNextLesson, .lesson .button')) stopSearch();
   if (event.target.closest('#newGame, #startPuzzle, #previousPuzzle, #nextPuzzle, #startDailyLesson, #quickNextLesson, .lesson .button') && opponent !== 'stockfish') {
-    if (seek) cancelSearch();
     opponent = 'stockfish';
     render();
   }
@@ -752,7 +728,7 @@ document.addEventListener('game:join', event => join(event.detail));
 onAccount(next => {
   account = next;
   if (account.status !== 'ready') {
-    if (seek) dropSeek();
+    if (search) stopSearch();
     if (online) closeGame();
   }
   render();

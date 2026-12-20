@@ -2,6 +2,7 @@
 // can change; everything here is refused by Firebase for anyone else.
 import { isConfigured, startFirebase } from './firebase-start.js';
 import { clockName, judge } from './game-state.js';
+import { countHere, isHere, serverNow } from './presence.js';
 
 const $ = id => document.getElementById(id);
 const MESSAGES = 200;
@@ -13,12 +14,11 @@ let db = null;
 let user = null;
 let stopListening = [];
 let stopWatchingRole = () => {};
-let serverOffset = 0;
 let shownPlayers = PAGE;
 
 const state = { users: {}, bans: {}, presence: {}, admins: {}, messages: {}, games: {}, chatPaused: false };
 const ref = path => fb.ref(db, path);
-const isOnline = uid => Boolean(uid && state.presence[uid]);
+const isOnline = uid => Boolean(uid && isHere(state.presence[uid]));
 const nameOf = uid => (state.users[uid] ? state.users[uid].name : 'Deleted player');
 
 /* ---------- getting in ---------- */
@@ -57,7 +57,6 @@ function open() {
   watch(ref('settings/chatPaused'), 'chatPaused', false);
   watch(fb.query(ref('messages'), fb.orderByKey(), fb.limitToLast(MESSAGES)), 'messages', {});
   watch(fb.query(ref('games'), fb.orderByChild('createdAt'), fb.limitToLast(GAMES)), 'games', {});
-  stopListening.push(fb.onValue(ref('.info/serverTimeOffset'), offset => { serverOffset = offset.val() || 0; }));
 }
 
 function follow(nextUser) {
@@ -261,12 +260,14 @@ function renderMessages() {
 
 function describeGame(game) {
   if (!game.startedAt) return { text: 'Waiting for a friend', kind: 'wait', moves: 0 };
-  const result = judge(game, Date.now() + serverOffset);
+  const result = judge(game, serverNow());
   const moves = result.moves.length;
   if (result.over) return { text: result.over.text, kind: 'off', moves };
   const here = game.online || {};
-  if (here.w && here.b) return { text: 'Playing now', kind: 'good', moves, live: true };
-  return { text: here.w || here.b ? 'One player is away' : 'Both players are away', kind: 'wait', moves };
+  const w = isHere(here.w);
+  const b = isHere(here.b);
+  if (w && b) return { text: 'Playing now', kind: 'good', moves, live: true };
+  return { text: w || b ? 'One player is away' : 'Both players are away', kind: 'wait', moves };
 }
 
 function renderGames() {
@@ -307,7 +308,7 @@ function queueRender() {
     renderPlayers();
     renderMessages();
     renderGames();
-    $('statOnline').textContent = Object.keys(state.presence).length;
+    $('statOnline').textContent = countHere(state.presence);
     $('statPlayers').textContent = Object.keys(state.users).length;
     $('statBans').textContent = Object.keys(state.bans).length;
   });
@@ -341,7 +342,7 @@ $('copyUid').addEventListener('click', async () => {
   }
 });
 // Games that run out of time change status without anyone writing to the database.
-setInterval(queueRender, 15000);
+setInterval(queueRender, 10000);
 
 if (!isConfigured) {
   showGate('Firebase is not set up yet. Add your settings to firebase-config.js, then reload this page.');

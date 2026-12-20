@@ -30,13 +30,15 @@ Run this in the project folder, then open http://localhost:8000. Opening `index.
 python3 -m http.server 8000
 ```
 
-## Playing a friend
+## Playing other people
 
 - Choose **A friend online**, pick a colour and a clock, then send the link or the 6-character code. **Invite someone in chat** posts it with a **Join game** button.
 - Both players need an account. Anyone else who opens the link can watch.
 - A game survives a reload or a lost connection. Each player's first move does not use up any time.
 - The rules only let a player move on their own turn. Each browser then checks the moves, the clocks and the result from the same record, so a tampered move loses the game.
-- Games against friends do not change the rating.
+- Games against other people do not change the rating.
+- **Anyone online** pairs you with the next person looking for the same clock. The oldest person waiting is paired first. Each browser checks in every 20 seconds, so people who have left are skipped, and if a pairing does not start within 15 seconds both go back to looking.
+- A player shows as away, and drops out of the chat's online count, about a minute after their browser stops checking in, for example when their phone locks.
 
 ## Highlight reel
 
@@ -65,6 +67,10 @@ The page unlocks straight away, and admins get an **Admin** link in the site men
 
 The dashboard shows usernames, not emails. To see emails, reset a password or delete an account, use **Security > Authentication > Users** in the Firebase console.
 
+## Board styles
+
+Under the board, players can choose Court, Tournament, Wood, Marble or Glass. The choice is saved in that browser. The textures are `board-wood.webp`, `board-marble.webp` and `board-glass.webp`, and the colours are in `style.css` under "board styles".
+
 ## Looking after the chat
 
 - **Who can join:** people with a verified email address and a username. Google accounts count as verified.
@@ -83,7 +89,8 @@ A word filter cannot catch everything. If children use the chat, have an adult w
 | `ui.js` | Menu and parallax scrolling |
 | `firebase-config.js` | Your Firebase settings |
 | `firebase-auth.js` | Sign-up, sign-in and usernames |
-| `multiplayer.js` | Games against friends |
+| `multiplayer.js` | Games against friends and random players |
+| `presence.js` | Who is online |
 | `chat.js`, `word-filter.js` | Live chat |
 | `reel.js`, `reel.css`, `reel-stats.js` | Highlight reel |
 | `admin.html`, `admin.js`, `admin.css` | Admin dashboard |

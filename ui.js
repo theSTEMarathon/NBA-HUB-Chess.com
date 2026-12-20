@@ -101,3 +101,20 @@
   });
   queue();
 })();
+
+// Board style: saved in this browser and shared with the highlight reel.
+(() => {
+  const styles = document.querySelectorAll('input[name="boardStyle"]');
+  const current = document.documentElement.dataset.board || 'court';
+  styles.forEach(input => {
+    input.checked = input.value === current;
+    input.addEventListener('change', () => {
+      document.documentElement.dataset.board = input.value;
+      try {
+        localStorage.setItem('nbaChessBoard', input.value);
+      } catch (error) {
+        console.error('Could not save the board style:', error);
+      }
+    });
+  });
+})();

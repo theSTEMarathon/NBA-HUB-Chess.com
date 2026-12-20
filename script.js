@@ -1041,18 +1041,14 @@ function render() {
 
       if ((!flipped && f === 'a') || (flipped && f === 'h')) {
         const c = document.createElement('span');
-        c.className = 'coord';
+        c.className = 'coord coord-rank';
         c.textContent = r;
         el.append(c);
       }
 
       if ((!flipped && r === 1) || (flipped && r === 8)) {
         const c = document.createElement('span');
-        c.className = 'coord';
-        c.style.left = 'auto';
-        c.style.top = 'auto';
-        c.style.right = '4px';
-        c.style.bottom = '2px';
+        c.className = 'coord coord-file';
         c.textContent = f;
         el.append(c);
       }
@@ -1095,7 +1091,7 @@ function render() {
 }
 
 // True while the friend screen is open but no game has started.
-const waitingForFriend = () => !match && $('play').dataset.opponent === 'friend';
+const waitingForFriend = () => !match && ['friend', 'random'].includes($('play').dataset.opponent);
 
 function renderMatchStatus(checkedColor) {
   const turn = game.turn();

@@ -7,10 +7,14 @@
   <meta name="description" content="Play Stockfish in your browser, learn with short chess lessons and puzzles, and chat live with other players.">
   <title>NBA HUB Chess Academy</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script>
+    // Set the saved board style before the page draws, so it never flashes.
+    try { document.documentElement.dataset.board = localStorage.getItem('nbaChessBoard') || 'court'; } catch (error) { document.documentElement.dataset.board = 'court'; }
+  </script>
   <link rel="preload" href="font-display.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="font-body.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=20261217-3">
-  <link rel="stylesheet" href="reel.css?v=20261217-3">
+  <link rel="stylesheet" href="style.css?v=20261221-1">
+  <link rel="stylesheet" href="reel.css?v=20261221-1">
   <script src="chess.min.js"></script>
 </head>
 <body>
@@ -70,6 +74,7 @@
           <div class="opponents" role="group" aria-label="Who do you want to play?">
             <button type="button" data-pick-opponent="stockfish" aria-pressed="true">Stockfish</button>
             <button type="button" data-pick-opponent="friend" aria-pressed="false">A friend online</button>
+            <button type="button" data-pick-opponent="random" aria-pressed="false">Anyone online</button>
             <button type="button" data-pick-opponent="local" aria-pressed="false">Two on this screen</button>
           </div>
         </div>
@@ -117,6 +122,24 @@
             <button class="button button-danger" id="cancelGame" type="button">Cancel game</button>
           </div>
 
+          <div id="randomSetup" hidden>
+            <fieldset class="segments segments-3 queue">
+              <legend>Time for each player</legend>
+              <label><input type="radio" name="randomClock" value="5+3"><span>5 min + 3 sec<small>Nobody waiting</small></span></label>
+              <label><input type="radio" name="randomClock" value="10+0" checked><span>10 min<small>Nobody waiting</small></span></label>
+              <label><input type="radio" name="randomClock" value="15+10"><span>15 min + 10 sec<small>Nobody waiting</small></span></label>
+            </fieldset>
+            <button class="button button-primary" id="findGame" type="button">Find an opponent</button>
+            <p class="note">You play White or Black at random. Games against other players do not change your rating.</p>
+          </div>
+
+          <div id="randomSearching" hidden>
+            <div class="looking" aria-hidden="true"><i class="looking-ball"></i><i class="looking-shadow"></i></div>
+            <p class="looking-title">Looking for an opponent <time id="lookingTime">0:00</time></p>
+            <p class="note" id="lookingDetails"></p>
+            <button class="button" id="stopLooking" type="button">Stop looking</button>
+          </div>
+
           <div id="localSetup" hidden>
             <label class="rating-toggle"><input id="turnBoard" type="checkbox"><span>Turn the board after each move</span></label>
             <button class="button button-primary" id="startLocal" type="button">Start game</button>
@@ -125,6 +148,7 @@
           <div id="friendActions" hidden>
             <p id="friendActionsText"></p>
             <button class="button button-primary" id="rematchButton" type="button" hidden>Rematch</button>
+            <button class="button" id="newOpponent" type="button" hidden>New opponent</button>
             <button class="button" id="drawButton" type="button">Offer draw</button>
             <button class="button" id="leaveGame" type="button">Leave game</button>
           </div>
@@ -145,6 +169,14 @@
             <button class="button" id="soundToggle" type="button" aria-pressed="true">Sound on</button>
             <button class="button button-danger" id="resign" type="button">Resign</button>
           </div>
+          <fieldset class="board-styles">
+            <legend>Board</legend>
+            <label><input type="radio" name="boardStyle" value="court"><i></i>Court</label>
+            <label><input type="radio" name="boardStyle" value="tournament"><i></i>Tournament</label>
+            <label><input type="radio" name="boardStyle" value="wood"><i></i>Wood</label>
+            <label><input type="radio" name="boardStyle" value="marble"><i></i>Marble</label>
+            <label><input type="radio" name="boardStyle" value="glass"><i></i>Glass</label>
+          </fieldset>
         </div>
 
         <section class="engine-panel" id="enginePanel" aria-live="polite" aria-labelledby="engine-title">
@@ -435,9 +467,9 @@
     <p class="visually-hidden" id="reelSay" aria-live="polite"></p>
   </dialog>
 
-  <script src="script.js?v=20261217-3"></script>
-  <script src="ui.js?v=20261217-3"></script>
-  <script type="module" src="multiplayer.js?v=20261217-3"></script>
-  <script type="module" src="reel.js?v=20261217-3"></script>
+  <script src="script.js?v=20261221-1"></script>
+  <script src="ui.js?v=20261221-1"></script>
+  <script type="module" src="multiplayer.js?v=20261221-1"></script>
+  <script type="module" src="reel.js?v=20261221-1"></script>
 </body>
 </html>

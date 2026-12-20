@@ -123,9 +123,29 @@
         },
         "online": {
           "$side": {
-            ".write": "auth != null && data.parent().parent().child('players/' + $side + '/uid').val() === auth.uid",
-            ".validate": "newData.val() === true"
+            "$tab": {
+              ".write": "auth != null && data.parent().parent().parent().child('players/' + $side + '/uid').val() === auth.uid",
+              ".validate": "newData.val() === now"
+            }
           }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "lobby": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true",
+        ".validate": "newData.hasChildren(['name', 'minutes', 'increment', 'at', 'seen'])",
+        "name": { ".validate": "newData.val() === root.child('users/' + $uid + '/name').val()" },
+        "minutes": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 60" },
+        "increment": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60" },
+        "at": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+        "seen": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+        "game": {
+          ".write": "auth != null && auth.token.email_verified === true && !data.exists() && newData.exists() && data.parent().exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^[BCDFGHJKLMNPQRSTVWXZ2-9]{6}$/) && root.child('games/' + newData.val() + '/host').val() === auth.uid && !root.child('games/' + newData.val() + '/startedAt').exists() && root.child('games/' + newData.val() + '/minutes').val() === newData.parent().child('minutes').val() && root.child('games/' + newData.val() + '/increment').val() === newData.parent().child('increment').val()"
         },
         "$other": { ".validate": false }
       }
@@ -134,9 +154,9 @@
     "presence": {
       ".read": "auth != null",
       "$uid": {
-        "$connection": {
+        "$tab": {
           ".write": "auth != null && auth.uid === $uid",
-          ".validate": "newData.val() === true"
+          ".validate": "newData.val() === now"
         }
       }
     }
