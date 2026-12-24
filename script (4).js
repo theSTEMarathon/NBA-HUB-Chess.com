@@ -1928,3 +1928,90 @@ updateRatingMode();
 render();
 updateEngineControls();
 initializeStockfish();
+
+// Christmas snow. Shows only on 25 December 2026 (Sri Lanka time).
+(function () {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
+  if (day !== '2026-12-25' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999';
+  document.body.append(canvas);
+  const ctx = canvas.getContext('2d');
+
+  // button:not(.sq) keeps snow from piling on every chess square
+  const TARGETS = 'h1, h2, h3, button:not(.sq), input, select, summary, nav, #board, .lesson, .coach';
+  const piles = new WeakMap();
+  const floor = {};
+  let surfaces = [], W, H;
+
+  function pileFor(key, width, max) {
+    const n = Math.ceil(width / 4);
+    let p = piles.get(key);
+    if (!p || p.h.length !== n) piles.set(key, p = { h: new Array(n).fill(0), max });
+    return p;
+  }
+
+  function measure() {
+    surfaces = [];
+    document.querySelectorAll(TARGETS).forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 20 || r.height < 10 || r.bottom < 0 || r.top > H) return;
+      surfaces.push({ x: r.left, y: r.top, w: r.width, pile: pileFor(el, r.width, 14) });
+    });
+    surfaces.push({ x: 0, y: H, w: W, pile: pileFor(floor, W, 60) });
+  }
+
+  function resize() {
+    W = canvas.width = innerWidth;
+    H = canvas.height = innerHeight;
+    measure();
+  }
+  addEventListener('resize', resize);
+  addEventListener('scroll', measure, { passive: true });
+  setInterval(measure, 500);
+  resize();
+
+  const flake = y => ({ x: Math.random() * W, y, r: 1.5 + Math.random() * 2.5, v: .6 + Math.random() * 1.2 });
+  const flakes = Array.from({ length: 180 }, () => flake(-Math.random() * H));
+
+  function land(f, oldY) {
+    for (const s of surfaces) {
+      if (f.x < s.x || f.x >= s.x + s.w) continue;
+      const h = s.pile.h;
+      const i = Math.min(h.length - 1, Math.floor((f.x - s.x) / 4));
+      const top = s.y - h[i];
+      if (oldY <= top && f.y >= top) {
+        for (let d = -2; d <= 2; d++) {
+          if (i + d >= 0 && i + d < h.length) h[i + d] = Math.min(s.pile.max, h[i + d] + (3 - Math.abs(d)) * .5);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  (function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#eef6ff';
+    ctx.shadowColor = '#6fa8dc';
+    ctx.shadowBlur = 3;
+    for (const s of surfaces) {
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      s.pile.h.forEach((v, i) => ctx.lineTo(s.x + i * 4 + 2, s.y - v));
+      ctx.lineTo(s.x + s.w, s.y);
+      ctx.fill();
+    }
+    flakes.forEach((f, k) => {
+      const oldY = f.y;
+      f.y += f.v;
+      if (land(f, oldY) || f.y > H) { flakes[k] = flake(-10); return; }
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, 6.28);
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  })();
+})();
